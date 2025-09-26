@@ -5,3 +5,7 @@ vendored/
 src/engine/structs.cpp
 src/engine/structs.hpp
 .vscode/
+agent-files/
+CMakeCache.txt
+*.cmake
+Makefile

@@ -2,6 +2,7 @@
 
 #include "physics.h"
 #include "collision.h"
+#include "time/timeline.h"
 #include "../input.h"
 #include "../input_handler.h"
 #include <utility>
@@ -100,33 +101,43 @@ void Engine::run()
 
     bool running = true;
     SDL_Event event;
-    unsigned long long tick = 0ULL;
     unsigned long long frame = 0ULL;
+
+    engine::time::Timeline realTimeline;
+    realTimeline.start();
+
+    const double targetStep = static_cast<double>(Physics::getDeltaTime());
+    double accumulator = 0.0;
+
     while (running)
     {
-        ++tick;
-        if (tick % 10000000 == 0)
+        const double deltaSeconds = realTimeline.tick();
+        accumulator += deltaSeconds;
+
+        while (SDL_PollEvent(&event))
         {
-            frame++;
+            if (event.type == SDL_EVENT_QUIT)
+            {
+                running = false;
+            }
+            else if (event.type == SDL_EVENT_MOUSE_WHEEL)
+            {
+                scaler_.onMouseWheel(event, window_);
+            }
+            // Forward discrete events (mouse, keydown) to input module
+            input_handler::handleEvent(event);
+        }
+
+        bool didStep = false;
+        while (accumulator >= targetStep)
+        {
+            accumulator -= targetStep;
+            ++frame;
+            didStep = true;
 
             // Detect input snapshot for this frame and handle gameplay input
             input::detect();
-
-            // Scaling toggles are handled in input_handler now
             input_handler::handleInput();
-            while (SDL_PollEvent(&event))
-            {
-                if (event.type == SDL_EVENT_QUIT)
-                {
-                    running = false;
-                }
-                else if (event.type == SDL_EVENT_MOUSE_WHEEL)
-                {
-                    scaler_.onMouseWheel(event, window_);
-                }
-                // Forward discrete events (mouse, keydown) to input module
-                input_handler::handleEvent(event);
-            }
 
             // Clear frame
             SDL_SetRenderDrawColor(renderer_, 0, 0, 255, 255);
@@ -134,11 +145,14 @@ void Engine::run()
 
             // Update, animate and render entities
             for (auto &e : entities_)
-            {   
-                if(e.isDisabled()) continue;
-                if (!input_handler::isPaused()) {
+            {
+                if (e.isDisabled())
+                    continue;
 
-                    if(e.isControllable() && e.isReset()) {
+                if (!input_handler::isPaused())
+                {
+                    if (e.isControllable() && e.isReset())
+                    {
                         e.setX(500);
                         e.setY(-100);
                         e.setVelocityX(0);
@@ -148,32 +162,28 @@ void Engine::run()
 
                     handleSpriteSheetAnimation(e, frame);
                     handleAutoMovingEntityUpdate(e);
-                    
-                    // // Allow custom per-entity updates
-                    // e.update();
 
                     // Apply physics (velocity, acceleration, collisions)
-                    std::pair<std::pair<float, float>, std::pair<float, float>> targetVectors = Physics::applyPhysics(e);
-
+                    auto targetVectors = Physics::applyPhysics(e);
                     handle_collision(e, targetVectors.first.first, targetVectors.first.second, targetVectors.second.first, targetVectors.second.second);
                 }
 
-                // Source rectangle from spritesheet
-                SDL_FRect src{static_cast<float>(e.getCurrentFrameColumn()) * e.getWidth(), e.getCurrentFrameRow() * e.getHeight(), e.getWidth(), e.getHeight()};
+                SDL_FRect src{static_cast<float>(e.getCurrentFrameColumn()) * e.getWidth(),
+                              e.getCurrentFrameRow() * e.getHeight(),
+                              e.getWidth(),
+                              e.getHeight()};
 
-                // Destination rectangle on screen
                 const float scale = e.getScale();
                 SDL_FRect dst{e.getX(), e.getY(), e.getWidth() * scale, e.getHeight() * scale};
 
-                // Draw
                 if (SDL_Texture *tex = e.getTexture())
                 {
                     SDL_RenderTexture(renderer_, tex, &src, &dst);
                 }
             }
 
-            // If paused, draw a translucent overlay with a pause icon
-            if (input_handler::isPaused()) {
+            if (input_handler::isPaused())
+            {
                 int irw = 0, irh = 0;
                 SDL_GetRenderOutputSize(renderer_, &irw, &irh);
                 const float rw = static_cast<float>(irw);
@@ -185,6 +195,11 @@ void Engine::run()
             }
 
             SDL_RenderPresent(renderer_);
+        }
+
+        if (!didStep)
+        {
+            SDL_Delay(1);
         }
     }
 }
