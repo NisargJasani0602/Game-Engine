@@ -7,6 +7,7 @@
 #include "../engine/time/timeline.h"
 #include "../engine/net_types.h"
 #include "../engine/snapshot.h"
+#include "../network/server_network.h"
 
 namespace server
 {
@@ -22,7 +23,6 @@ public:
     void enqueueCommand(const PlayerCommand& command);
     void tick();
 
-    SimulationSnapshot latestSnapshot() const;
     Simulation& simulation();
 
 private:
@@ -34,9 +34,7 @@ private:
     loopy::time::Timeline gameTimeline_;
     double accumulator_;
     double fixedStep_;
-
-    mutable std::mutex snapshotMutex_;
-    SimulationSnapshot lastSnapshot_;
+    net::ServerNetwork network_;
 };
 
 } // namespace server

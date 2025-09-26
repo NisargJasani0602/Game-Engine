@@ -20,11 +20,13 @@ void ServerApp::start()
     running_ = true;
     realTimeline_.start();
     gameTimeline_.start();
+    network_.start("tcp://*:5555", "tcp://*:5556");
 }
 
 void ServerApp::stop()
 {
     running_ = false;
+    network_.stop();
 }
 
 void ServerApp::enqueueCommand(const PlayerCommand& command)
@@ -42,28 +44,24 @@ void ServerApp::tick()
     const double deltaSeconds = gameTimeline_.tick();
     accumulator_ += deltaSeconds;
 
+    PlayerCommand command;
+    while (network_.pollCommand(command))
+    {
+        simulation_.commandQueue().push(command);
+    }
+
     while (accumulator_ >= fixedStep_)
     {
         accumulator_ -= fixedStep_;
         ++frame_;
         simulation_.update(fixedStep_, frame_, false);
-
-        {
-            std::lock_guard<std::mutex> lock(snapshotMutex_);
-            lastSnapshot_ = simulation_.snapshot(frame_);
-        }
+        network_.broadcastSnapshot(simulation_.snapshot(frame_));
     }
 
     if (accumulator_ < fixedStep_)
     {
         std::this_thread::sleep_for(std::chrono::milliseconds(1));
     }
-}
-
-SimulationSnapshot ServerApp::latestSnapshot() const
-{
-    std::lock_guard<std::mutex> lock(snapshotMutex_);
-    return lastSnapshot_;
 }
 
 Simulation& ServerApp::simulation()
