@@ -20,6 +20,8 @@ add_library(simcore
   ./src/engine/entity.cpp
   ./src/engine/collision.cpp
   ./src/engine/physics.cpp
+  ./src/engine/time/timeline.cpp
+  ./src/server/server_app.cpp
 )
 
 target_link_libraries(simcore PRIVATE SDL3_image::SDL3_image SDL3::SDL3)
@@ -27,9 +29,9 @@ target_link_libraries(simcore PRIVATE SDL3_image::SDL3_image SDL3::SDL3)
 add_executable(main
   ./src/main.cpp
   ./src/engine/engine.cpp
-  ./src/engine/time/timeline.cpp
   ./src/engine/scaling.cpp
   ./src/engine/render_system.cpp
+  ./src/client/client_app.cpp
   ./src/input.cpp
   ./src/input_handler.cpp
 )

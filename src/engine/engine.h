@@ -3,6 +3,7 @@
 
 #include "render_system.h"
 #include "simulation.h"
+#include "../client/client_app.h"
 #include "scaling.h"
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
@@ -19,6 +20,7 @@ private:
     scaling::Controller scaler_; // Rendering scaling controller
     Simulation simulation_;
     RenderSystem renderSystem_;
+    client::ClientApp clientApp_;
 
 public:
     Engine();

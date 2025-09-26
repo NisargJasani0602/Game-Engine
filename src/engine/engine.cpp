@@ -9,6 +9,7 @@ Engine::Engine()
     : window_(nullptr)
     , renderer_(nullptr)
     , renderSystem_(nullptr)
+    , clientApp_(simulation_)
 {}
 
 Engine::~Engine()
@@ -82,6 +83,9 @@ void Engine::run()
         // Detect input snapshot even if we don't advance the simulation this iteration
         input::detect();
         input_handler::handleInput();
+
+        PlayerCommand command = clientApp_.captureCommand(frame + 1);
+        simulation_.commandQueue().push(command);
 
         const double fixedStep = static_cast<double>(simulation_.physics().fixedDelta());
 
