@@ -230,5 +230,6 @@ void Engine::cleanup()
 
 Entity *Engine::addEntity(const Entity &entity)
 {
-    return world_.addEntity(entity);
+    const World::EntityId id = world_.addEntity(entity);
+    return world_.getEntity(id);
 }
