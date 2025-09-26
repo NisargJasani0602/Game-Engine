@@ -12,7 +12,19 @@ Engine::Engine()
     , renderer_(nullptr)
     , physicsSystem_(Physics::system())
     , renderSystem_(nullptr)
-{}
+{
+    eventBus_.subscribe(EventBus::EventType::PlayerHitEnemy,
+                        [](Entity& player, Entity& enemy) {
+                            (void)enemy;
+                            player.setReset(true);
+                        });
+
+    eventBus_.subscribe(EventBus::EventType::PlayerOnPlatform,
+                        [](Entity& player, Entity& platform) {
+                            (void)platform;
+                            player.setJumping(false);
+                        });
+}
 
 Engine::~Engine()
 {
@@ -43,59 +55,6 @@ bool Engine::init(const char *title, int width, int height)
     return true;
 }
 
-
-void handleSpriteSheetAnimation(Entity &e, unsigned long long frame)
-{
-    const int frameRowCount = e.getFrameRowCount();
-    const int frameColumnCount = e.getFrameColumnCount();
-    const int animationDelay = e.getAnimationDelay();
-
-    if (frameColumnCount > 0 && animationDelay > 0 && frame % animationDelay == 0)
-    {
-        int currentFrameColumn = e.getCurrentFrameColumn();
-        int currentFrameRow = e.getCurrentFrameRow();
-
-        if (currentFrameColumn + 1 >= frameColumnCount)
-        {
-            currentFrameColumn = 0;
-            currentFrameRow++;
-            if (currentFrameRow >= frameRowCount)
-            {
-                currentFrameRow = 0;
-            }
-        }
-        else
-        {
-            currentFrameColumn++;
-        }
-
-        e.setCurrentFrameColumn(currentFrameColumn);
-        e.setCurrentFrameRow(currentFrameRow);
-    }
-}
-
-void handleAutoMovingEntityUpdate(Entity &e)
-{
-    if (e.isControllable() or !e.isMovable() or !e.hasPathVectors())
-        return;
-
-    int updatesRemaining = e.getPathVectorUpdatesRemaining();
-    if (updatesRemaining <= 0)
-    {
-        int nextIndex = e.getNextPathVectorIndex();
-        const std::vector<Entity::PathVector> &pathVectors = e.getPathVectors();
-        const Entity::PathVector &pv = pathVectors[nextIndex];
-        e.setVelocityX(pv.vx);
-        e.setVelocityY(pv.vy);
-        e.setPathVectors(pathVectors); // Refresh to update internal state
-        e.setNextPathVectorIndex((nextIndex + 1) % pathVectors.size());
-        e.setPathVectorUpdatesRemaining(pv.updates);
-    }
-    else
-    {
-        e.setPathVectorUpdatesRemaining(updatesRemaining - 1);
-    }
-}
 
 void Engine::run()
 {
@@ -179,7 +138,8 @@ void Engine::run()
                     const PhysicsState &target = states.second;
                     collisionSystem_.resolve(e, world_.entities(),
                                              target.x, target.y,
-                                             target.vx, target.vy);
+                                             target.vx, target.vy,
+                                             &eventBus_);
                 }
             }
         }

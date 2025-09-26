@@ -8,6 +8,7 @@
 #include "collision.h"
 #include "animation_system.h"
 #include "path_system.h"
+#include "event_bus.h"
 #include "scaling.h"
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
@@ -28,6 +29,7 @@ private:
     CollisionSystem collisionSystem_;
     AnimationSystem animationSystem_;
     PathSystem pathSystem_;
+    EventBus eventBus_;
 
 public:
     Engine();

@@ -15,7 +15,8 @@ inline bool wouldCollideWithAny(const CollisionSystem& system,
                                 Entity* moving, std::vector<Entity>& entities,
                                 float newX, float newY,
                                 float* outMaxPenX = nullptr, float* outMaxPenY = nullptr,
-                                float dirX = 0.0f, float dirY = 0.0f);
+                                float dirX = 0.0f, float dirY = 0.0f,
+                                EventBus* eventBus = nullptr);
 
 // Compact helper to build an SDL_FRect from an Entity (no heap allocations)
 static inline SDL_FRect makeRect(const Entity &e) {
@@ -23,7 +24,8 @@ static inline SDL_FRect makeRect(const Entity &e) {
 }
 
 void CollisionSystem::resolve(Entity& e, std::vector<Entity>& entities,
-                              float targetX, float targetY, float targetVx, float targetVy) const {
+                              float targetX, float targetY, float targetVx, float targetVy,
+                              EventBus* eventBus) const {
     float x = e.getX();
     float y = e.getY();
     const float prevVx = e.getVelocityX();
@@ -35,7 +37,7 @@ void CollisionSystem::resolve(Entity& e, std::vector<Entity>& entities,
     bool collidedX = false;
     if (dirX != 0.0f) {
         float maxPenX = 0.0f;
-        collidedX = wouldCollideWithAny(*this, &e, entities, targetX, y, &maxPenX, nullptr, dirX, 0.0f);
+        collidedX = wouldCollideWithAny(*this, &e, entities, targetX, y, &maxPenX, nullptr, dirX, 0.0f, eventBus);
         if (!collidedX) {
             x = targetX;
         } else {
@@ -52,7 +54,7 @@ void CollisionSystem::resolve(Entity& e, std::vector<Entity>& entities,
     bool collidedY = false;
     if (dirY != 0.0f) {
         float maxPenY = 0.0f;
-        collidedY = wouldCollideWithAny(*this, &e, entities, x, targetY, nullptr, &maxPenY, 0.0f, dirY);
+        collidedY = wouldCollideWithAny(*this, &e, entities, x, targetY, nullptr, &maxPenY, 0.0f, dirY, eventBus);
         if (!collidedY) {
             y = targetY;
         } else {
@@ -80,7 +82,8 @@ inline bool wouldCollideWithAny(const CollisionSystem& system,
                                 Entity* moving, std::vector<Entity>& entities,
                                 float newX, float newY,
                                 float* outMaxPenX, float* outMaxPenY,
-                                float dirX, float dirY) {
+                                float dirX, float dirY,
+                                EventBus* eventBus) {
     if (!moving) return false;
     Entity next = *moving; // lightweight copy with proposed position
     next.setX(newX);
@@ -99,13 +102,13 @@ inline bool wouldCollideWithAny(const CollisionSystem& system,
         
         const SDL_FRect orc = makeRect(other);
 
-        if(other.isEnemy() && moving->isControllable()) {
-            moving->setReset(true);
-            break;
-        } 
-        
-        if(other.isPlatform() && moving->isControllable()) {
-            moving->setJumping(false);
+        if(eventBus && moving->isControllable()) {
+            if(other.isEnemy()) {
+                eventBus->emit(EventBus::EventType::PlayerHitEnemy, *moving, other);
+            }
+            if(other.isPlatform()) {
+                eventBus->emit(EventBus::EventType::PlayerOnPlatform, *moving, other);
+            }
         }
 
         other.getUpdateFunction()(other); // Call on-collision update function
