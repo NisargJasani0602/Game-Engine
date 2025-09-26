@@ -1,7 +1,5 @@
 #include "engine.h"
 
-#include "physics.h"
-#include "collision.h"
 #include "time/timeline.h"
 #include "../input.h"
 #include "../input_handler.h"
@@ -10,21 +8,8 @@
 Engine::Engine()
     : window_(nullptr)
     , renderer_(nullptr)
-    , physicsSystem_(Physics::system())
     , renderSystem_(nullptr)
-{
-    eventBus_.subscribe(EventBus::EventType::PlayerHitEnemy,
-                        [](Entity& player, Entity& enemy) {
-                            (void)enemy;
-                            player.setReset(true);
-                        });
-
-    eventBus_.subscribe(EventBus::EventType::PlayerOnPlatform,
-                        [](Entity& player, Entity& platform) {
-                            (void)platform;
-                            player.setJumping(false);
-                        });
-}
+{}
 
 Engine::~Engine()
 {
@@ -49,9 +34,9 @@ bool Engine::init(const char *title, int width, int height)
     SDL_SetWindowResizable(window_, true);
     renderSystem_.setRenderer(renderer_);
     // Initialize logical render size baseline and default scaling mode (delegated)
-    scaler_.init(window_, renderer_, width, height, world_.entities());
+    scaler_.init(window_, renderer_, width, height, simulation_.world().entities());
     // Register scaling controller with input to handle key toggles
-    input_handler::setScalingController(&scaler_, renderer_, &world_.entities());
+    input_handler::setScalingController(&scaler_, renderer_, &simulation_.world().entities());
     return true;
 }
 
@@ -100,7 +85,7 @@ void Engine::run()
         input::detect();
         input_handler::handleInput();
 
-        const double fixedStep = static_cast<double>(physicsSystem_.fixedDelta());
+        const double fixedStep = static_cast<double>(simulation_.physics().fixedDelta());
 
         bool didStep = false;
         while (accumulator >= fixedStep)
@@ -109,42 +94,10 @@ void Engine::run()
             ++frame;
             didStep = true;
 
-            if (!input_handler::isPaused())
-            {
-                for (auto &e : world_.entities())
-                {
-                    if (e.isDisabled())
-                        continue;
-
-                    if (e.isControllable() && e.isReset())
-                    {
-                        e.setX(500);
-                        e.setY(-100);
-                        e.setVelocityX(0);
-                        e.setVelocityY(0);
-                        e.setReset(false);
-                    }
-                }
-
-                animationSystem_.update(world_.entities(), frame);
-                pathSystem_.update(world_.entities());
-
-                for (auto &e : world_.entities())
-                {
-                    if (e.isDisabled())
-                        continue;
-
-                    auto states = physicsSystem_.integrate(e, fixedStep);
-                    const PhysicsState &target = states.second;
-                    collisionSystem_.resolve(e, world_.entities(),
-                                             target.x, target.y,
-                                             target.vx, target.vy,
-                                             &eventBus_);
-                }
-            }
+            simulation_.update(fixedStep, frame, input_handler::isPaused());
         }
 
-        renderSystem_.render(world_.entities(), input_handler::isPaused());
+        renderSystem_.render(simulation_.world().entities(), input_handler::isPaused());
 
         if (!didStep)
         {
@@ -155,7 +108,7 @@ void Engine::run()
 
 void Engine::cleanup()
 {
-    for (auto &e : world_.entities())
+    for (auto &e : simulation_.world().entities())
     {
         if (SDL_Texture *tex = e.getTexture())
         {
@@ -178,6 +131,6 @@ void Engine::cleanup()
 
 Entity *Engine::addEntity(const Entity &entity)
 {
-    const World::EntityId id = world_.addEntity(entity);
-    return world_.getEntity(id);
+    const World::EntityId id = simulation_.world().addEntity(entity);
+    return simulation_.world().getEntity(id);
 }

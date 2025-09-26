@@ -1,14 +1,8 @@
 #ifndef ENGINE_H
 #define ENGINE_H
 
-#include "entity.h"
-#include "world.h"
-#include "physics.h"
 #include "render_system.h"
-#include "collision.h"
-#include "animation_system.h"
-#include "path_system.h"
-#include "event_bus.h"
+#include "simulation.h"
 #include "scaling.h"
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
@@ -23,13 +17,8 @@ private:
     SDL_Window *window_;
     SDL_Renderer *renderer_;
     scaling::Controller scaler_; // Rendering scaling controller
-    World world_;
-    PhysicsSystem& physicsSystem_;
+    Simulation simulation_;
     RenderSystem renderSystem_;
-    CollisionSystem collisionSystem_;
-    AnimationSystem animationSystem_;
-    PathSystem pathSystem_;
-    EventBus eventBus_;
 
 public:
     Engine();
@@ -45,7 +34,7 @@ public:
     SDL_Renderer* getRenderer() const { return renderer_; }
 
     // Read-only access to entities for collision checks
-    const std::vector<Entity>& getEntities() const { return world_.entities(); }
+    const std::vector<Entity>& getEntities() const { return simulation_.world().entities(); }
 };
 
 #endif
