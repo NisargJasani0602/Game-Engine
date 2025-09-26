@@ -4,6 +4,7 @@
 #include "entity.h"
 #include "world.h"
 #include "physics.h"
+#include "render_system.h"
 #include "scaling.h"
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
@@ -20,6 +21,7 @@ private:
     scaling::Controller scaler_; // Rendering scaling controller
     World world_;
     PhysicsSystem& physicsSystem_;
+    RenderSystem renderSystem_;
 
 public:
     Engine();

@@ -16,6 +16,7 @@ add_executable(main
   ./src/engine/time/timeline.cpp
   ./src/engine/scaling.cpp
   ./src/engine/world.cpp
+  ./src/engine/render_system.cpp
   ./src/engine/entity.cpp
   ./src/engine/collision.cpp
   ./src/engine/physics.cpp

@@ -11,6 +11,7 @@ Engine::Engine()
     : window_(nullptr)
     , renderer_(nullptr)
     , physicsSystem_(Physics::system())
+    , renderSystem_(nullptr)
 {}
 
 Engine::~Engine()
@@ -34,6 +35,7 @@ bool Engine::init(const char *title, int width, int height)
     }
 
     SDL_SetWindowResizable(window_, true);
+    renderSystem_.setRenderer(renderer_);
     // Initialize logical render size baseline and default scaling mode (delegated)
     scaler_.init(window_, renderer_, width, height, world_.entities());
     // Register scaling controller with input to handle key toggles
@@ -176,41 +178,7 @@ void Engine::run()
             }
         }
 
-        SDL_SetRenderDrawColor(renderer_, 0, 0, 255, 255);
-        SDL_RenderClear(renderer_);
-
-        for (const auto &e : world_.entities())
-        {
-            if (e.isDisabled())
-                continue;
-
-            SDL_FRect src{static_cast<float>(e.getCurrentFrameColumn()) * e.getWidth(),
-                          e.getCurrentFrameRow() * e.getHeight(),
-                          e.getWidth(),
-                          e.getHeight()};
-
-            const float scale = e.getScale();
-            SDL_FRect dst{e.getX(), e.getY(), e.getWidth() * scale, e.getHeight() * scale};
-
-            if (SDL_Texture *tex = e.getTexture())
-            {
-                SDL_RenderTexture(renderer_, tex, &src, &dst);
-            }
-        }
-
-        if (input_handler::isPaused())
-        {
-            int irw = 0, irh = 0;
-            SDL_GetRenderOutputSize(renderer_, &irw, &irh);
-            const float rw = static_cast<float>(irw);
-            const float rh = static_cast<float>(irh);
-            SDL_SetRenderDrawBlendMode(renderer_, SDL_BLENDMODE_BLEND);
-            SDL_SetRenderDrawColor(renderer_, 0, 0, 0, 160);
-            SDL_FRect fade{0.0f, 0.0f, rw, rh};
-            SDL_RenderFillRect(renderer_, &fade);
-        }
-
-        SDL_RenderPresent(renderer_);
+        renderSystem_.render(world_.entities(), input_handler::isPaused());
 
         if (!didStep)
         {
