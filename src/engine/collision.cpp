@@ -5,14 +5,14 @@
 #include <utility>
 #include <vector>
 
-#include "entity.h"
 #include "collision.h"
 
 // Move until contact using overlap depth on each axis to avoid overlaps at high speed.
 
 // Move entity towards target while resolving collisions; zeroes velocity on blocked axes
 // Optionally returns max penetration along X/Y at the probe position using motion directions
-inline bool wouldCollideWithAny(Entity* moving, std::vector<Entity>& entities,
+inline bool wouldCollideWithAny(const CollisionSystem& system,
+                                Entity* moving, std::vector<Entity>& entities,
                                 float newX, float newY,
                                 float* outMaxPenX = nullptr, float* outMaxPenY = nullptr,
                                 float dirX = 0.0f, float dirY = 0.0f);
@@ -22,8 +22,8 @@ static inline SDL_FRect makeRect(const Entity &e) {
     return SDL_FRect{ e.getX(), e.getY(), e.getWidth() * e.getScale(), e.getHeight() * e.getScale() };
 }
 
-void handle_collision(Entity& e, std::vector<Entity>& entities,
-                      float targetX, float targetY, float targetVx, float targetVy) {
+void CollisionSystem::resolve(Entity& e, std::vector<Entity>& entities,
+                              float targetX, float targetY, float targetVx, float targetVy) const {
     float x = e.getX();
     float y = e.getY();
     const float prevVx = e.getVelocityX();
@@ -35,7 +35,7 @@ void handle_collision(Entity& e, std::vector<Entity>& entities,
     bool collidedX = false;
     if (dirX != 0.0f) {
         float maxPenX = 0.0f;
-        collidedX = wouldCollideWithAny(&e, entities, targetX, y, &maxPenX, nullptr, dirX, 0.0f);
+        collidedX = wouldCollideWithAny(*this, &e, entities, targetX, y, &maxPenX, nullptr, dirX, 0.0f);
         if (!collidedX) {
             x = targetX;
         } else {
@@ -52,7 +52,7 @@ void handle_collision(Entity& e, std::vector<Entity>& entities,
     bool collidedY = false;
     if (dirY != 0.0f) {
         float maxPenY = 0.0f;
-        collidedY = wouldCollideWithAny(&e, entities, x, targetY, nullptr, &maxPenY, 0.0f, dirY);
+        collidedY = wouldCollideWithAny(*this, &e, entities, x, targetY, nullptr, &maxPenY, 0.0f, dirY);
         if (!collidedY) {
             y = targetY;
         } else {
@@ -76,7 +76,8 @@ void handle_collision(Entity& e, std::vector<Entity>& entities,
 
 
 // Check if moving entity to (newX, newY) would collide with any other entity
-inline bool wouldCollideWithAny(Entity* moving, std::vector<Entity>& entities,
+inline bool wouldCollideWithAny(const CollisionSystem& system,
+                                Entity* moving, std::vector<Entity>& entities,
                                 float newX, float newY,
                                 float* outMaxPenX, float* outMaxPenY,
                                 float dirX, float dirY) {
@@ -93,7 +94,7 @@ inline bool wouldCollideWithAny(Entity* moving, std::vector<Entity>& entities,
     for (auto& other : entities) {
         if(other.isDisabled()) continue;
         if (&other == moving) continue;
-        auto [xOverlap, yOverlap] = areEntitiesColliding(next, other);
+        auto [xOverlap, yOverlap] = system.overlaps(next, other);
         if (!(xOverlap && yOverlap) || !other.isCollidable()) continue;
         
         const SDL_FRect orc = makeRect(other);
@@ -126,7 +127,7 @@ inline bool wouldCollideWithAny(Entity* moving, std::vector<Entity>& entities,
     return collided;
 }
 
-std::pair<bool, bool> areEntitiesColliding(const Entity &a, const Entity &b) {
+std::pair<bool, bool> CollisionSystem::overlaps(const Entity &a, const Entity &b) const {
     const SDL_FRect ra = makeRect(a);
     const SDL_FRect rb = makeRect(b);
     const bool xOverlap = (ra.x < rb.x + rb.w) && (ra.x + ra.w > rb.x);

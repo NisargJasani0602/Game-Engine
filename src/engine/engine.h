@@ -5,6 +5,9 @@
 #include "world.h"
 #include "physics.h"
 #include "render_system.h"
+#include "collision.h"
+#include "animation_system.h"
+#include "path_system.h"
 #include "scaling.h"
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
@@ -22,6 +25,9 @@ private:
     World world_;
     PhysicsSystem& physicsSystem_;
     RenderSystem renderSystem_;
+    CollisionSystem collisionSystem_;
+    AnimationSystem animationSystem_;
+    PathSystem pathSystem_;
 
 public:
     Engine();

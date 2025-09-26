@@ -8,11 +8,13 @@
 
 #include "entity.h"
 
-// Returns which axes overlap: {xOverlap, yOverlap}
-std::pair<bool, bool> areEntitiesColliding(const Entity &a, const Entity &b);
+class CollisionSystem
+{
+public:
+    std::pair<bool, bool> overlaps(const Entity& a, const Entity& b) const;
 
-// Move entity to target while resolving collisions; updates position and velocity
-void handle_collision(Entity& e, std::vector<Entity>& entities,
-                      float targetX, float targetY, float targetVx, float targetVy);
+    void resolve(Entity& entity, std::vector<Entity>& entities,
+                 float targetX, float targetY, float targetVx, float targetVy) const;
+};
 
 #endif // COLLISION_H

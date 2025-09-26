@@ -150,13 +150,13 @@ void Engine::run()
             ++frame;
             didStep = true;
 
-            for (auto &e : world_.entities())
+            if (!input_handler::isPaused())
             {
-                if (e.isDisabled())
-                    continue;
-
-                if (!input_handler::isPaused())
+                for (auto &e : world_.entities())
                 {
+                    if (e.isDisabled())
+                        continue;
+
                     if (e.isControllable() && e.isReset())
                     {
                         e.setX(500);
@@ -165,15 +165,21 @@ void Engine::run()
                         e.setVelocityY(0);
                         e.setReset(false);
                     }
+                }
 
-                    handleSpriteSheetAnimation(e, frame);
-                    handleAutoMovingEntityUpdate(e);
+                animationSystem_.update(world_.entities(), frame);
+                pathSystem_.update(world_.entities());
+
+                for (auto &e : world_.entities())
+                {
+                    if (e.isDisabled())
+                        continue;
 
                     auto states = physicsSystem_.integrate(e, fixedStep);
                     const PhysicsState &target = states.second;
-                    handle_collision(e, world_.entities(),
-                                      target.x, target.y,
-                                      target.vx, target.vy);
+                    collisionSystem_.resolve(e, world_.entities(),
+                                             target.x, target.y,
+                                             target.vx, target.vy);
                 }
             }
         }
