@@ -36,6 +36,11 @@ PhysicsSystem& Simulation::physics()
     return physicsSystem_;
 }
 
+CommandQueue& Simulation::commandQueue()
+{
+    return commandQueue_;
+}
+
 void Simulation::update(double fixedStepSeconds, std::uint64_t frame, bool paused)
 {
     if (paused)
@@ -77,3 +82,39 @@ void Simulation::update(double fixedStepSeconds, std::uint64_t frame, bool pause
     }
 }
 
+SimulationSnapshot Simulation::snapshot(std::uint64_t frame) const
+{
+    SimulationSnapshot snap;
+    snap.frame = frame;
+
+    for (const auto& entity : world_.entities())
+    {
+        if (entity.isDisabled())
+            continue;
+
+        if (entity.isControllable())
+        {
+            PlayerState ps;
+            ps.frame = frame;
+            ps.x = entity.getX();
+            ps.y = entity.getY();
+            ps.vx = entity.getVelocityX();
+            ps.vy = entity.getVelocityY();
+            ps.jumping = entity.isJumping();
+            snap.players.push_back(ps);
+        }
+        else
+        {
+            EnvironmentState es;
+            es.frame = frame;
+            es.entityId = 0; // placeholder until IDs wired in
+            es.x = entity.getX();
+            es.y = entity.getY();
+            es.vx = entity.getVelocityX();
+            es.vy = entity.getVelocityY();
+            snap.environment.push_back(es);
+        }
+    }
+
+    return snap;
+}

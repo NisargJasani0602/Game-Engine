@@ -9,6 +9,8 @@
 #include "animation_system.h"
 #include "path_system.h"
 #include "event_bus.h"
+#include "command_queue.h"
+#include "snapshot.h"
 
 class Simulation
 {
@@ -20,8 +22,10 @@ public:
 
     EventBus& eventBus();
     PhysicsSystem& physics();
+    CommandQueue& commandQueue();
 
     void update(double fixedStepSeconds, std::uint64_t frame, bool paused);
+    SimulationSnapshot snapshot(std::uint64_t frame) const;
 
 private:
     World world_;
@@ -30,5 +34,5 @@ private:
     AnimationSystem animationSystem_;
     PathSystem pathSystem_;
     EventBus eventBus_;
+    CommandQueue commandQueue_;
 };
-
