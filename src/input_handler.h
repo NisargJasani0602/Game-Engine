@@ -4,6 +4,7 @@
 #include <SDL3/SDL.h>
 #include "engine/entity.h"
 #include "engine/scaling.h"
+#include "engine/time/timeline.h"
 
 namespace input_handler {
 
@@ -36,5 +37,7 @@ bool isPaused();
 
 // Optional: register scaling controller for render-scale toggles
 void setScalingController(scaling::Controller* controller, SDL_Renderer* renderer, std::vector<Entity>* entities);
+
+void setGameTimeline(loopy::time::Timeline* timeline);
 
 }

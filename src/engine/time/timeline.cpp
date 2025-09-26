@@ -2,7 +2,7 @@
 
 #include <algorithm>
 
-namespace engine::time
+namespace loopy::time
 {
 
 namespace
@@ -118,4 +118,4 @@ double Timeline::totalTimeSeconds() const noexcept
     return totalTimeSeconds_;
 }
 
-} // namespace engine::time
+} // namespace loopy::time

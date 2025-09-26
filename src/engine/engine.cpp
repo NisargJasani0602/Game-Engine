@@ -103,8 +103,9 @@ void Engine::run()
     SDL_Event event;
     unsigned long long frame = 0ULL;
 
-    engine::time::Timeline realTimeline;
+    loopy::time::Timeline realTimeline;
     realTimeline.start();
+    input_handler::setGameTimeline(&realTimeline);
 
     const double targetStep = static_cast<double>(Physics::getDeltaTime());
     double accumulator = 0.0;
@@ -128,16 +129,16 @@ void Engine::run()
             input_handler::handleEvent(event);
         }
 
+        // Detect input snapshot even if we don't advance the simulation this iteration
+        input::detect();
+        input_handler::handleInput();
+
         bool didStep = false;
         while (accumulator >= targetStep)
         {
             accumulator -= targetStep;
             ++frame;
             didStep = true;
-
-            // Detect input snapshot for this frame and handle gameplay input
-            input::detect();
-            input_handler::handleInput();
 
             // Clear frame
             SDL_SetRenderDrawColor(renderer_, 0, 0, 255, 255);

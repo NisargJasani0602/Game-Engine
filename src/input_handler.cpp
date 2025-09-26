@@ -3,6 +3,7 @@
 #include "input.h"
 
 #include <unordered_map>
+#include <algorithm>
 
 namespace input_handler {
 
@@ -14,6 +15,7 @@ static bool gPaused = false;
 static scaling::Controller* gScaler = nullptr;
 static SDL_Renderer* gRenderer = nullptr;
 static std::vector<Entity>* gEntities = nullptr;
+static loopy::time::Timeline* gTimeline = nullptr;
 
 
 // Tunables
@@ -40,6 +42,10 @@ void setScalingController(scaling::Controller* controller, SDL_Renderer* rendere
     gScaler = controller;
     gRenderer = renderer;
     gEntities = entities;
+}
+
+void setGameTimeline(loopy::time::Timeline* timeline) {
+    gTimeline = timeline;
 }
 
 static const input_handler::KeyMap& keymapFor(const Entity* e) {
@@ -83,6 +89,9 @@ void handleInput()
     if (input::pressed(SDL_SCANCODE_ESCAPE)) {
         gPaused = !gPaused;
         SDL_Log("%s", gPaused ? "Paused" : "Resumed");
+        if (gTimeline) {
+            gTimeline->setPaused(gPaused);
+        }
     }
 
     // Toggle render scaling modes with Ctrl+N / Ctrl+M
@@ -99,6 +108,21 @@ void handleInput()
                 gScaler->setMode(scaling::ScalingMode::ConstantPixels, gRenderer, *gEntities);
                 SDL_Log("Scaling mode: Constant pixel size");
             }
+        }
+    }
+
+    if (gTimeline) {
+        if (input::pressed(SDL_SCANCODE_LEFTBRACKET)) {
+            const float current = gTimeline->timeScale();
+            const float next = std::max(0.5f, current - 0.1f);
+            gTimeline->setTimeScale(next);
+            SDL_Log("Timeline scale: %.2fx", static_cast<double>(gTimeline->timeScale()));
+        }
+        if (input::pressed(SDL_SCANCODE_RIGHTBRACKET)) {
+            const float current = gTimeline->timeScale();
+            const float next = std::min(2.0f, current + 0.1f);
+            gTimeline->setTimeScale(next);
+            SDL_Log("Timeline scale: %.2fx", static_cast<double>(gTimeline->timeScale()));
         }
     }
 

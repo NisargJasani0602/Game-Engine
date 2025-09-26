@@ -3,7 +3,7 @@
 #include <chrono>
 #include <cstdint>
 
-namespace engine::time
+namespace loopy::time
 {
 
 class Timeline
@@ -45,4 +45,4 @@ private:
     bool started_;
 };
 
-} // namespace engine::time
+} // namespace loopy::time
