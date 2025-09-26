@@ -1,5 +1,7 @@
 #include "client_app.h"
 #include "../engine/engine.h"
+#include "../game/scene_factory.h"
+#include "../input_handler.h"
 
 #include <iostream>
 
@@ -13,6 +15,11 @@ int main(int argc, char** argv)
     {
         std::cerr << "Failed to init engine" << std::endl;
         return 1;
+    }
+
+    if (Entity* player = scene::populateClientScene(engine.simulation(), engine.getRenderer()))
+    {
+        input_handler::setControlledEntity(player);
     }
 
     engine.run();

@@ -31,6 +31,8 @@ public:
     void cleanup();
 
     Entity* addEntity(const Entity &entity);
+    Simulation& simulation() { return simulation_; }
+    const Simulation& simulation() const { return simulation_; }
 
     // Expose renderer for texture creation (read-only access)
     SDL_Renderer* getRenderer() const { return renderer_; }

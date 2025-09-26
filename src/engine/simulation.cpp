@@ -41,6 +41,12 @@ CommandQueue& Simulation::commandQueue()
     return commandQueue_;
 }
 
+Entity* Simulation::addEntity(const Entity& entity)
+{
+    const World::EntityId id = world_.addEntity(entity);
+    return world_.getEntity(id);
+}
+
 void Simulation::update(double fixedStepSeconds, std::uint64_t frame, bool paused)
 {
     if (paused)

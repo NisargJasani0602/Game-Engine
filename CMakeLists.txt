@@ -22,6 +22,7 @@ add_library(simcore
   ./src/engine/physics.cpp
   ./src/engine/time/timeline.cpp
   ./src/server/server_app.cpp
+  ./src/game/scene_factory.cpp
 )
 
 target_link_libraries(simcore PRIVATE SDL3_image::SDL3_image SDL3::SDL3)

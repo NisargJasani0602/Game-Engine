@@ -23,6 +23,7 @@ public:
     EventBus& eventBus();
     PhysicsSystem& physics();
     CommandQueue& commandQueue();
+    Entity* addEntity(const Entity& entity);
 
     void update(double fixedStepSeconds, std::uint64_t frame, bool paused);
     SimulationSnapshot snapshot(std::uint64_t frame) const;
