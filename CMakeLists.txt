@@ -37,3 +37,22 @@ add_executable(main
 )
 
 target_link_libraries(main PRIVATE simcore SDL3_image::SDL3_image SDL3::SDL3)
+
+add_executable(server_app
+  ./src/server/main.cpp
+  ./src/server/server_app.cpp
+)
+
+target_link_libraries(server_app PRIVATE simcore SDL3_image::SDL3_image SDL3::SDL3)
+
+add_executable(client_app
+  ./src/client/main.cpp
+  ./src/client/client_app.cpp
+  ./src/engine/engine.cpp
+  ./src/engine/scaling.cpp
+  ./src/engine/render_system.cpp
+  ./src/input.cpp
+  ./src/input_handler.cpp
+)
+
+target_link_libraries(client_app PRIVATE simcore SDL3_image::SDL3_image SDL3::SDL3)
