@@ -33,9 +33,7 @@ bool Engine::init(const char *title, int width, int height)
 
     SDL_SetWindowResizable(window_, true);
     renderSystem_.setRenderer(renderer_);
-    // Initialize logical render size baseline and default scaling mode (delegated)
     scaler_.init(window_, renderer_, width, height, simulation_.world().entities());
-    // Register scaling controller with input to handle key toggles
     input_handler::setScalingController(&scaler_, renderer_, &simulation_.world().entities());
     return true;
 }
