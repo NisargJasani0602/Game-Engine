@@ -32,9 +32,9 @@ bool Engine::init(const char *title, int width, int height)
 
     SDL_SetWindowResizable(window_, true);
     // Initialize logical render size baseline and default scaling mode (delegated)
-    scaler_.init(window_, renderer_, width, height, entities_);
+    scaler_.init(window_, renderer_, width, height, world_.entities());
     // Register scaling controller with input to handle key toggles
-    input_handler::setScalingController(&scaler_, renderer_, &entities_);
+    input_handler::setScalingController(&scaler_, renderer_, &world_.entities());
     return true;
 }
 
@@ -145,7 +145,7 @@ void Engine::run()
             SDL_RenderClear(renderer_);
 
             // Update, animate and render entities
-            for (auto &e : entities_)
+            for (auto &e : world_.entities())
             {
                 if (e.isDisabled())
                     continue;
@@ -207,7 +207,7 @@ void Engine::run()
 
 void Engine::cleanup()
 {
-    for (auto &e : entities_)
+    for (auto &e : world_.entities())
     {
         if (SDL_Texture *tex = e.getTexture())
         {
@@ -230,6 +230,5 @@ void Engine::cleanup()
 
 Entity *Engine::addEntity(const Entity &entity)
 {
-    entities_.push_back(entity);
-    return &entities_.back();
+    return world_.addEntity(entity);
 }

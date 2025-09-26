@@ -58,6 +58,15 @@ void initialiseEntities() {
     movingPlatform1.setPathVectors(pathVectorsPlatform1);
     engine.addEntity(movingPlatform1);
 
+    SDL_Texture* movingPlatformTexture2 = loadTexture(renderer, "media/wilderkin_platform_basicground_idle.png");
+    Entity movingPlatform2 = Entity(std::string("movingPlatform2"), gameWindowWidth-10, 500, movingPlatformTexture2->w, movingPlatformTexture2->h, 
+        0, 0, 0, 0, true, false, false, true, true, movingPlatformTexture2, 1, 0, 0, 0.075, false,  [](Entity&){});
+    std::vector<Entity::PathVector> pathVectorsPlatform2 = {
+        Entity::PathVector{-25.0f, 0.0f, 2000},   // move right
+        Entity::PathVector{25.0f, 0.0f, 2000},    // move left
+    };
+    movingPlatform2.setPathVectors(pathVectorsPlatform2);
+    engine.addEntity(movingPlatform2);
 
     //Initialise Controllable Player Entity
     SDL_Texture* playerTexture = loadTexture(renderer, "media/darkworld_character_cainhurst_right.png");

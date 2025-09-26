@@ -2,6 +2,7 @@
 #define ENGINE_H
 
 #include "entity.h"
+#include "world.h"
 #include "scaling.h"
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
@@ -15,8 +16,8 @@ class Engine
 private:
     SDL_Window *window_;
     SDL_Renderer *renderer_;
-    std::vector<Entity> entities_;
     scaling::Controller scaler_; // Rendering scaling controller
+    World world_;
 
 public:
     Engine();
@@ -32,7 +33,7 @@ public:
     SDL_Renderer* getRenderer() const { return renderer_; }
 
     // Read-only access to entities for collision checks
-    const std::vector<Entity>& getEntities() const { return entities_; }
+    const std::vector<Entity>& getEntities() const { return world_.entities(); }
 };
 
 #endif
