@@ -12,6 +12,8 @@
 #include <functional>
 #include <vector>
 
+namespace net { class ClientNetwork; }
+
 class Engine
 {
 private:
@@ -21,6 +23,7 @@ private:
     Simulation simulation_;
     RenderSystem renderSystem_;
     client::ClientApp clientApp_;
+    net::ClientNetwork* clientNetwork_;
 
 public:
     Engine();
@@ -33,6 +36,8 @@ public:
     Entity* addEntity(const Entity &entity);
     Simulation& simulation() { return simulation_; }
     const Simulation& simulation() const { return simulation_; }
+
+    void setClientNetwork(net::ClientNetwork* network);
 
     // Expose renderer for texture creation (read-only access)
     SDL_Renderer* getRenderer() const { return renderer_; }

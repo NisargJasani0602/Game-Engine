@@ -2,6 +2,7 @@
 #include "../engine/engine.h"
 #include "../game/scene_factory.h"
 #include "../input_handler.h"
+#include "../network/client_network.h"
 
 #include <iostream>
 
@@ -17,12 +18,17 @@ int main(int argc, char** argv)
         return 1;
     }
 
+    net::ClientNetwork network;
+    network.connect("tcp://localhost:5555", "tcp://localhost:5556");
+    engine.setClientNetwork(&network);
+
     if (Entity* player = scene::populateClientScene(engine.simulation(), engine.getRenderer()))
     {
         input_handler::setControlledEntity(player);
     }
 
     engine.run();
+    network.disconnect();
     engine.cleanup();
     return 0;
 }

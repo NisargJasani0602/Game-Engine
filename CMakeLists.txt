@@ -25,6 +25,7 @@ add_library(simcore
   ./src/game/scene_factory.cpp
   ./src/network/server_network.cpp
   ./src/network/zmq_context.cpp
+  ./src/network/client_network.cpp
 )
 
 target_link_libraries(simcore PRIVATE SDL3_image::SDL3_image SDL3::SDL3)
@@ -40,6 +41,9 @@ add_executable(main
 )
 
 target_link_libraries(main PRIVATE simcore SDL3_image::SDL3_image SDL3::SDL3)
+target_include_directories(main PRIVATE ${ZMQ_INCLUDE_DIRS} ${CPPZMQ_INCLUDE_DIRS})
+target_link_directories(main PRIVATE ${ZMQ_LIBRARY_DIRS})
+target_link_libraries(main PRIVATE ${ZMQ_LIBRARIES})
 
 add_executable(server_app
   ./src/server/main.cpp
@@ -62,6 +66,9 @@ add_executable(client_app
 )
 
 target_link_libraries(client_app PRIVATE simcore SDL3_image::SDL3_image SDL3::SDL3)
+target_include_directories(client_app PRIVATE ${ZMQ_INCLUDE_DIRS} ${CPPZMQ_INCLUDE_DIRS})
+target_link_directories(client_app PRIVATE ${ZMQ_LIBRARY_DIRS})
+target_link_libraries(client_app PRIVATE ${ZMQ_LIBRARIES})
 
 find_package(PkgConfig REQUIRED)
 pkg_check_modules(ZMQ REQUIRED libzmq)

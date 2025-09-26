@@ -156,7 +156,6 @@ void handleEvent(const SDL_Event& e)
 }
 
 bool isPaused() { return gPaused; }
-
 float getMoveSpeed() { return gMoveSpeed; }
 float getJumpImpulse() { return gJumpImpulse; }
 

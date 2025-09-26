@@ -3,6 +3,7 @@
 #include "engine/entity.h"
 #include "game/scene_factory.h"
 #include "input_handler.h"
+#include "network/client_network.h"
 
 const int gameWindowWidth = 1200;
 const int gameWindowHeight = 800;
@@ -14,6 +15,10 @@ int main(int, char**) {
     if (!engine.init(gameWindowTitle, gameWindowWidth, gameWindowHeight)) {
         return 1;
     }
+    net::ClientNetwork network;
+    network.connect("tcp://localhost:5555", "tcp://localhost:5556");
+    engine.setClientNetwork(&network);
+
     if (Entity* player = scene::populateClientScene(engine.simulation(), engine.getRenderer()))
     {
         input_handler::setControlledEntity(player);
@@ -21,6 +26,7 @@ int main(int, char**) {
 
     engine.run();
 
+    network.disconnect();
     engine.cleanup();
     return 0;
 }

@@ -3,14 +3,30 @@
 #include "time/timeline.h"
 #include "../input.h"
 #include "../input_handler.h"
+#include "../network/client_network.h"
 #include <utility>
+#include <iostream>
 
 Engine::Engine()
     : window_(nullptr)
     , renderer_(nullptr)
     , renderSystem_(nullptr)
     , clientApp_(simulation_)
+    , clientNetwork_(nullptr)
 {}
+
+void Engine::setClientNetwork(net::ClientNetwork* network)
+{
+    clientNetwork_ = network;
+    if (network)
+    {
+        simulation_.setMode(Simulation::Mode::Replica);
+    }
+    else
+    {
+        simulation_.setMode(Simulation::Mode::Authority);
+    }
+}
 
 Engine::~Engine()
 {
@@ -50,6 +66,8 @@ void Engine::run()
     bool running = true;
     SDL_Event event;
     unsigned long long frame = 0ULL;
+    std::uint64_t lastSnapshotFrame = 0;
+    std::uint64_t lastCommandFrameSent = 0;
 
     loopy::time::Timeline realTimeline;
     loopy::time::Timeline gameTimeline(&realTimeline);
@@ -84,8 +102,16 @@ void Engine::run()
         input::detect();
         input_handler::handleInput();
 
-        PlayerCommand command = clientApp_.captureCommand(frame + 1);
-        simulation_.commandQueue().push(command);
+        SimulationSnapshot snapshot;
+        if (clientNetwork_)
+        {
+            snapshot = clientNetwork_->latestSnapshot();
+            if (snapshot.frame > lastSnapshotFrame)
+            {
+                lastSnapshotFrame = snapshot.frame;
+                simulation_.applySnapshot(snapshot, false);
+            }
+        }
 
         const double fixedStep = static_cast<double>(simulation_.physics().fixedDelta());
 
@@ -97,6 +123,16 @@ void Engine::run()
             didStep = true;
 
             simulation_.update(fixedStep, frame, input_handler::isPaused());
+        }
+
+        PlayerCommand command = clientApp_.captureCommand(frame + 1);
+        simulation_.commandQueue().push(command);
+        if (clientNetwork_ && command.frame > lastCommandFrameSent)
+        {
+            if (clientNetwork_->sendCommand(command))
+            {
+                lastCommandFrameSent = command.frame;
+            }
         }
 
         renderSystem_.render(simulation_.world().entities(), input_handler::isPaused());

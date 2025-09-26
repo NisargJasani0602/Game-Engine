@@ -41,6 +41,8 @@ void ServerApp::tick()
         return;
     }
 
+    const double realDelta = realTimeline_.tick();
+    (void)realDelta;
     const double deltaSeconds = gameTimeline_.tick();
     accumulator_ += deltaSeconds;
 

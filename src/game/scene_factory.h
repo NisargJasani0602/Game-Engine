@@ -8,6 +8,7 @@ namespace scene
 {
 
 Entity* populateClientScene(Simulation& simulation, SDL_Renderer* renderer);
-Entity* populateServerScene(Simulation& simulation);
+void populateServerEnvironment(Simulation& simulation);
+Entity* spawnServerPlayer(Simulation& simulation, PlayerId preferred);
 
 }

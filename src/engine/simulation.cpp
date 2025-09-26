@@ -1,5 +1,7 @@
 #include "simulation.h"
 
+#include <algorithm>
+
 Simulation::Simulation()
     : physicsSystem_(Physics::system())
 {
@@ -47,6 +49,109 @@ Entity* Simulation::addEntity(const Entity& entity)
     return world_.getEntity(id);
 }
 
+PlayerId Simulation::registerPlayer(Entity* entity, PlayerId preferred)
+{
+    if (!entity)
+    {
+        return {};
+    }
+
+    const World::EntityId entityId = world_.idForEntity(entity);
+    if (entityId == World::InvalidId)
+    {
+        return {};
+    }
+
+    auto existing = entityToPlayer_.find(entityId);
+    if (existing != entityToPlayer_.end())
+    {
+        return existing->second;
+    }
+
+    PlayerId assigned = preferred;
+    if (assigned.value == 0)
+    {
+        do
+        {
+            assigned.value = nextPlayerId_++;
+        }
+        while (playerToEntity_.count(assigned.value) != 0);
+    }
+    else
+    {
+        nextPlayerId_ = std::max(nextPlayerId_, assigned.value + 1);
+    }
+
+    playerToEntity_[assigned.value] = entityId;
+    entityToPlayer_[entityId] = assigned;
+    return assigned;
+}
+
+Entity* Simulation::entityForPlayer(PlayerId id)
+{
+    if (id.value == 0)
+    {
+        return nullptr;
+    }
+
+    auto it = playerToEntity_.find(id.value);
+    if (it == playerToEntity_.end())
+    {
+        return nullptr;
+    }
+
+    return world_.getEntity(it->second);
+}
+
+Entity* Simulation::ensureEntityForPlayer(PlayerId id)
+{
+    if (id.value == 0)
+    {
+        return nullptr;
+    }
+
+    if (Entity* existing = entityForPlayer(id))
+    {
+        return existing;
+    }
+
+    for (auto& entity : world_.entities())
+    {
+        if (entity.isDisabled() || !entity.isControllable())
+        {
+            continue;
+        }
+
+        const World::EntityId entityId = world_.idForEntity(&entity);
+        if (entityId == World::InvalidId)
+        {
+            continue;
+        }
+
+        if (entityToPlayer_.find(entityId) != entityToPlayer_.end())
+        {
+            continue;
+        }
+
+        playerToEntity_[id.value] = entityId;
+        entityToPlayer_[entityId] = id;
+        nextPlayerId_ = std::max(nextPlayerId_, id.value + 1);
+        return &entity;
+    }
+
+    return nullptr;
+}
+
+void Simulation::setMode(Mode mode)
+{
+    mode_ = mode;
+}
+
+Simulation::Mode Simulation::mode() const
+{
+    return mode_;
+}
+
 void Simulation::update(double fixedStepSeconds, std::uint64_t frame, bool paused)
 {
     if (paused)
@@ -69,8 +174,15 @@ void Simulation::update(double fixedStepSeconds, std::uint64_t frame, bool pause
         }
     }
 
-    animationSystem_.update(world_.entities(), frame);
-    pathSystem_.update(world_.entities());
+    if (mode_ == Mode::Authority)
+    {
+        animationSystem_.update(world_.entities(), frame);
+        pathSystem_.update(world_.entities());
+    }
+    else
+    {
+        animationSystem_.update(world_.entities(), frame);
+    }
 
     const float fixedStep = static_cast<float>(fixedStepSeconds);
 
@@ -78,6 +190,11 @@ void Simulation::update(double fixedStepSeconds, std::uint64_t frame, bool pause
     {
         if (e.isDisabled())
             continue;
+
+        if (mode_ == Mode::Replica && !e.isControllable())
+        {
+            continue;
+        }
 
         auto states = physicsSystem_.integrate(e, fixedStep);
         const PhysicsState& target = states.second;
@@ -98,10 +215,17 @@ SimulationSnapshot Simulation::snapshot(std::uint64_t frame) const
         if (entity.isDisabled())
             continue;
 
+        const World::EntityId entityId = world_.idForEntity(&entity);
+
         if (entity.isControllable())
         {
             PlayerState ps;
             ps.frame = frame;
+            auto idIt = entityToPlayer_.find(entityId);
+            if (idIt != entityToPlayer_.end())
+            {
+                ps.playerId = idIt->second;
+            }
             ps.x = entity.getX();
             ps.y = entity.getY();
             ps.vx = entity.getVelocityX();
@@ -113,7 +237,10 @@ SimulationSnapshot Simulation::snapshot(std::uint64_t frame) const
         {
             EnvironmentState es;
             es.frame = frame;
-            es.entityId = 0; // placeholder until IDs wired in
+            if (entityId != World::InvalidId)
+            {
+                es.entityId = static_cast<std::uint32_t>(entityId);
+            }
             es.x = entity.getX();
             es.y = entity.getY();
             es.vx = entity.getVelocityX();
@@ -123,4 +250,45 @@ SimulationSnapshot Simulation::snapshot(std::uint64_t frame) const
     }
 
     return snap;
+}
+
+void Simulation::applySnapshot(const SimulationSnapshot& snapshot, bool includePlayers)
+{
+    if (includePlayers)
+    {
+        for (const auto& playerState : snapshot.players)
+        {
+            Entity* entity = ensureEntityForPlayer(playerState.playerId);
+            if (!entity)
+            {
+                continue;
+            }
+
+            entity->setX(playerState.x);
+            entity->setY(playerState.y);
+            entity->setVelocityX(playerState.vx);
+            entity->setVelocityY(playerState.vy);
+            entity->setJumping(playerState.jumping);
+        }
+    }
+
+    for (const auto& envState : snapshot.environment)
+    {
+        if (envState.entityId == static_cast<std::uint32_t>(World::InvalidId))
+        {
+            continue;
+        }
+
+        const World::EntityId entityId = static_cast<World::EntityId>(envState.entityId);
+        Entity* entity = world_.getEntity(entityId);
+        if (!entity)
+        {
+            continue;
+        }
+
+        entity->setX(envState.x);
+        entity->setY(envState.y);
+        entity->setVelocityX(envState.vx);
+        entity->setVelocityY(envState.vy);
+    }
 }

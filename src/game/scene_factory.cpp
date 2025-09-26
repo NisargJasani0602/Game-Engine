@@ -1,7 +1,6 @@
 #include "scene_factory.h"
 
 #include <SDL3_image/SDL_image.h>
-#include <vector>
 
 namespace scene
 {
@@ -17,6 +16,22 @@ constexpr float kDroneHeightFallback = 96.0f;
 constexpr float kPlayerWidthFallback = 80.0f;
 constexpr float kPlayerHeightFallback = 180.0f;
 
+struct Dimensions
+{
+    float width;
+    float height;
+};
+
+struct SceneAssets
+{
+    SDL_Texture* platform = nullptr;
+    SDL_Texture* movingPlatform = nullptr;
+    SDL_Texture* movingPlatform1 = nullptr;
+    SDL_Texture* movingPlatform2 = nullptr;
+    SDL_Texture* drone = nullptr;
+    SDL_Texture* player = nullptr;
+};
+
 static SDL_Texture* loadTexture(SDL_Renderer* renderer, const char* path)
 {
     SDL_Texture* tex = IMG_LoadTexture(renderer, path);
@@ -26,12 +41,6 @@ static SDL_Texture* loadTexture(SDL_Renderer* renderer, const char* path)
     }
     return tex;
 }
-
-struct Dimensions
-{
-    float width;
-    float height;
-};
 
 Dimensions textureDimensions(SDL_Texture* texture, float fallbackWidth, float fallbackHeight)
 {
@@ -49,70 +58,94 @@ Dimensions textureDimensions(SDL_Texture* texture, float fallbackWidth, float fa
     return {fallbackWidth, fallbackHeight};
 }
 
-Entity* createCommonEntities(Simulation& simulation,
-                             SDL_Texture* platformTexture,
-                             SDL_Texture* movingPlatformTexture,
-                             SDL_Texture* movingPlatformTexture1,
-                             SDL_Texture* movingPlatformTexture2,
-                             SDL_Texture* droneTexture,
-                             SDL_Texture* playerTexture)
+void populateEnvironmentEntities(Simulation& simulation, const SceneAssets& assets, bool withBehavior)
 {
-    auto platformDims = textureDimensions(platformTexture, static_cast<float>(kGameWindowWidth * 2.0f), kPlatformHeightFallback);
-    Entity platform("Platform", -20.0f, static_cast<float>(kGameWindowHeight) - 0.20f * platformDims.height,
-                    platformDims.width, platformDims.height, platformTexture,
+    auto platformDims = textureDimensions(assets.platform,
+                                          static_cast<float>(kGameWindowWidth * 2.0f),
+                                          kPlatformHeightFallback);
+    Entity platform("Platform", -20.0f,
+                    static_cast<float>(kGameWindowHeight) - 0.20f * platformDims.height,
+                    platformDims.width, platformDims.height, assets.platform,
                     1, 1, 0, false, false, true, [](Entity&){});
     simulation.addEntity(platform);
 
-    auto droneDimsTexture = textureDimensions(droneTexture, kDroneWidthFallback * 8.0f, kDroneHeightFallback * 8.0f);
+    auto droneDimsTexture = textureDimensions(assets.drone,
+                                              kDroneWidthFallback * 8.0f,
+                                              kDroneHeightFallback * 8.0f);
     float droneFrameWidth = droneDimsTexture.width / 8.0f;
     float droneFrameHeight = droneDimsTexture.height / 8.0f;
     Entity drone("Drone", 30.0f, 450.0f, droneFrameWidth, droneFrameHeight,
-                 0, 0, 0, 0, true, false, true, false, true, droneTexture,
+                 0, 0, 0, 0, true, false, true, false, true, assets.drone,
                  8, 8, 10, 0.3f, false, [](Entity&){});
-    drone.setPathVectors({
-        {40.0f, 0.0f, 1000},
-        {-40.0f, 0.0f, 1000},
-    });
+    if (withBehavior)
+    {
+        drone.setPathVectors({
+            {40.0f, 0.0f, 1000},
+            {-40.0f, 0.0f, 1000},
+        });
+    }
     simulation.addEntity(drone);
 
-    auto movingDims = textureDimensions(movingPlatformTexture, kMovingPlatformWidthFallback, kMovingPlatformHeightFallback);
+    auto movingDims = textureDimensions(assets.movingPlatform,
+                                        kMovingPlatformWidthFallback,
+                                        kMovingPlatformHeightFallback);
     Entity movingPlatform("movingPlatform", 10.0f, 550.0f, movingDims.width, movingDims.height,
-                          0, 0, 0, 0, true, false, false, true, true, movingPlatformTexture,
+                          0, 0, 0, 0, true, false, false, true, true, assets.movingPlatform,
                           1, 0, 0, 0.075f, false, [](Entity&){});
-    movingPlatform.setPathVectors({
-        {25.0f, 0.0f, 2000},
-        {-25.0f, 0.0f, 2000},
-    });
+    if (withBehavior)
+    {
+        movingPlatform.setPathVectors({
+            {25.0f, 0.0f, 2000},
+            {-25.0f, 0.0f, 2000},
+        });
+    }
     simulation.addEntity(movingPlatform);
 
-    auto movingDims1 = textureDimensions(movingPlatformTexture1, kMovingPlatformWidthFallback, kMovingPlatformHeightFallback);
+    auto movingDims1 = textureDimensions(assets.movingPlatform1,
+                                         kMovingPlatformWidthFallback,
+                                         kMovingPlatformHeightFallback);
     Entity movingPlatform1("movingPlatform1", static_cast<float>(kGameWindowWidth - 10), 375.0f,
                            movingDims1.width, movingDims1.height,
-                           0, 0, 0, 0, true, false, false, true, true, movingPlatformTexture1,
+                           0, 0, 0, 0, true, false, false, true, true, assets.movingPlatform1,
                            1, 0, 0, 0.075f, false, [](Entity&){});
-    movingPlatform1.setPathVectors({
-        {-25.0f, 0.0f, 2000},
-        {25.0f, 0.0f, 2000},
-    });
+    if (withBehavior)
+    {
+        movingPlatform1.setPathVectors({
+            {-25.0f, 0.0f, 2000},
+            {25.0f, 0.0f, 2000},
+        });
+    }
     simulation.addEntity(movingPlatform1);
 
-    auto movingDims2 = textureDimensions(movingPlatformTexture2, kMovingPlatformWidthFallback, kMovingPlatformHeightFallback);
+    auto movingDims2 = textureDimensions(assets.movingPlatform2,
+                                         kMovingPlatformWidthFallback,
+                                         kMovingPlatformHeightFallback);
     Entity movingPlatform2("movingPlatform2", static_cast<float>(kGameWindowWidth - 10), 500.0f,
                            movingDims2.width, movingDims2.height,
-                           0, 0, 0, 0, true, false, false, true, true, movingPlatformTexture2,
+                           0, 0, 0, 0, true, false, false, true, true, assets.movingPlatform2,
                            1, 0, 0, 0.075f, false, [](Entity&){});
-    movingPlatform2.setPathVectors({
-        {-25.0f, 0.0f, 2000},
-        {25.0f, 0.0f, 2000},
-    });
+    if (withBehavior)
+    {
+        movingPlatform2.setPathVectors({
+            {-25.0f, 0.0f, 2000},
+            {25.0f, 0.0f, 2000},
+        });
+    }
     simulation.addEntity(movingPlatform2);
+}
 
-    auto playerDimsTexture = textureDimensions(playerTexture, kPlayerWidthFallback * 4.0f, kPlayerHeightFallback);
+Entity* createPlayerEntity(Simulation& simulation, const SceneAssets& assets)
+{
+    auto playerDimsTexture = textureDimensions(assets.player,
+                                              kPlayerWidthFallback * 4.0f,
+                                              kPlayerHeightFallback);
     float playerFrameWidth = playerDimsTexture.width / 4.0f;
     float playerFrameHeight = playerDimsTexture.height;
-    Entity player("Player", static_cast<float>(2 * kGameWindowWidth / 3), static_cast<float>(kGameWindowHeight / 3),
+    Entity player("Player",
+                  static_cast<float>(2 * kGameWindowWidth / 3),
+                  static_cast<float>(kGameWindowHeight / 3),
                   playerFrameWidth, playerFrameHeight,
-                  0, 0, 0, 0, true, true, false, false, true, playerTexture,
+                  0, 0, 0, 0, true, true, false, false, true, assets.player,
                   4, 1, 20, 1.5f, true, [](Entity&){});
     return simulation.addEntity(player);
 }
@@ -121,20 +154,33 @@ Entity* createCommonEntities(Simulation& simulation,
 
 Entity* populateClientScene(Simulation& simulation, SDL_Renderer* renderer)
 {
-    SDL_Texture* platformTexture = loadTexture(renderer, "media/wilderkin_platform_basicground_idle.png");
-    SDL_Texture* droneTexture = loadTexture(renderer, "media/cyberpunk_enemy_drone_move.png");
-    SDL_Texture* movingPlatformTexture = loadTexture(renderer, "media/wilderkin_platform_basicground_idle.png");
-    SDL_Texture* movingPlatformTexture1 = loadTexture(renderer, "media/wilderkin_platform_basicground_idle.png");
-    SDL_Texture* movingPlatformTexture2 = loadTexture(renderer, "media/wilderkin_platform_basicground_idle.png");
-    SDL_Texture* playerTexture = loadTexture(renderer, "media/darkworld_character_cainhurst_right.png");
+    SceneAssets assets;
+    assets.platform = loadTexture(renderer, "media/wilderkin_platform_basicground_idle.png");
+    assets.drone = loadTexture(renderer, "media/cyberpunk_enemy_drone_move.png");
+    assets.movingPlatform = loadTexture(renderer, "media/wilderkin_platform_basicground_idle.png");
+    assets.movingPlatform1 = loadTexture(renderer, "media/wilderkin_platform_basicground_idle.png");
+    assets.movingPlatform2 = loadTexture(renderer, "media/wilderkin_platform_basicground_idle.png");
+    assets.player = loadTexture(renderer, "media/darkworld_character_cainhurst_right.png");
 
-    return createCommonEntities(simulation, platformTexture, movingPlatformTexture,
-                                movingPlatformTexture1, movingPlatformTexture2, droneTexture, playerTexture);
+    populateEnvironmentEntities(simulation, assets, false);
+    return createPlayerEntity(simulation, assets);
 }
 
-Entity* populateServerScene(Simulation& simulation)
+void populateServerEnvironment(Simulation& simulation)
 {
-    return createCommonEntities(simulation, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr);
+    SceneAssets serverAssets;
+    populateEnvironmentEntities(simulation, serverAssets, true);
+}
+
+Entity* spawnServerPlayer(Simulation& simulation, PlayerId preferred)
+{
+    SceneAssets serverAssets;
+    Entity* player = createPlayerEntity(simulation, serverAssets);
+    if (player)
+    {
+        simulation.registerPlayer(player, preferred);
+    }
+    return player;
 }
 
 } // namespace scene

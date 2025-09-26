@@ -23,6 +23,7 @@ void ServerNetwork::start(const std::string& commandEndpoint, const std::string&
 {
     running_ = true;
     commandSocket_.bind(commandEndpoint);
+    commandSocket_.set(zmq::sockopt::rcvtimeo, 10);
     snapshotSocket_.bind(snapshotEndpoint);
 
     commandThread_ = std::thread([this]() { commandThreadFn(); });
@@ -57,8 +58,33 @@ void ServerNetwork::broadcastSnapshot(const SimulationSnapshot& snapshot)
     std::lock_guard<std::mutex> lock(snapshotMutex_);
     latestSnapshot_ = snapshot;
 
-    zmq::message_t message(sizeof(snapshot.frame));
-    std::memcpy(message.data(), &snapshot.frame, sizeof(snapshot.frame));
+    std::vector<std::uint8_t> buffer;
+    auto append = [&buffer](const void* data, std::size_t size) {
+        const auto* bytes = static_cast<const std::uint8_t*>(data);
+        buffer.insert(buffer.end(), bytes, bytes + size);
+    };
+
+    append(&snapshot.frame, sizeof(snapshot.frame));
+
+    std::uint32_t playerCount = static_cast<std::uint32_t>(snapshot.players.size());
+    append(&playerCount, sizeof(playerCount));
+    for (const auto& player : snapshot.players)
+    {
+        append(&player, sizeof(PlayerState));
+    }
+
+    std::uint32_t envCount = static_cast<std::uint32_t>(snapshot.environment.size());
+    append(&envCount, sizeof(envCount));
+    for (const auto& env : snapshot.environment)
+    {
+        append(&env, sizeof(EnvironmentState));
+    }
+
+    zmq::message_t message(buffer.size());
+    if (!buffer.empty())
+    {
+        std::memcpy(message.data(), buffer.data(), buffer.size());
+    }
     snapshotSocket_.send(message, zmq::send_flags::none);
 }
 
@@ -72,9 +98,18 @@ void ServerNetwork::commandThreadFn()
     while (running_)
     {
         zmq::message_t request;
-        if (!commandSocket_.recv(request, zmq::recv_flags::none))
+        try
         {
-            continue;
+            if (!commandSocket_.recv(request, zmq::recv_flags::none))
+            {
+                continue;
+            }
+        }
+        catch (const zmq::error_t& e)
+        {
+            std::cerr << "ZMQ command recv error: " << e.what() << std::endl;
+            running_ = false;
+            return;
         }
 
         PlayerCommand command{};
@@ -92,7 +127,14 @@ void ServerNetwork::commandThreadFn()
 
         zmq::message_t reply(sizeof(snapshotCopy.frame));
         std::memcpy(reply.data(), &snapshotCopy.frame, sizeof(snapshotCopy.frame));
-        commandSocket_.send(reply, zmq::send_flags::none);
+        try
+        {
+            commandSocket_.send(reply, zmq::send_flags::none);
+        }
+        catch (const zmq::error_t& e)
+        {
+            std::cerr << "ZMQ command send error: " << e.what() << std::endl;
+        }
     }
 }
 

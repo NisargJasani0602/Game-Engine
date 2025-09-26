@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <unordered_map>
 #include <vector>
 
 #include "world.h"
@@ -15,6 +16,12 @@
 class Simulation
 {
 public:
+    enum class Mode
+    {
+        Authority,
+        Replica
+    };
+
     Simulation();
 
     World& world();
@@ -27,6 +34,12 @@ public:
 
     void update(double fixedStepSeconds, std::uint64_t frame, bool paused);
     SimulationSnapshot snapshot(std::uint64_t frame) const;
+    void applySnapshot(const SimulationSnapshot& snapshot, bool includePlayers);
+
+    PlayerId registerPlayer(Entity* entity, PlayerId preferred = {});
+    Entity* entityForPlayer(PlayerId id);
+    void setMode(Mode mode);
+    Mode mode() const;
 
 private:
     World world_;
@@ -36,4 +49,10 @@ private:
     PathSystem pathSystem_;
     EventBus eventBus_;
     CommandQueue commandQueue_;
+    std::unordered_map<std::uint32_t, World::EntityId> playerToEntity_;
+    std::unordered_map<World::EntityId, PlayerId> entityToPlayer_;
+    std::uint32_t nextPlayerId_ = 1;
+
+    Entity* ensureEntityForPlayer(PlayerId id);
+    Mode mode_ = Mode::Authority;
 };
