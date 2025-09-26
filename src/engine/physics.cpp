@@ -73,4 +73,9 @@ std::pair<std::pair<float,float>, std::pair<float,float>> applyPhysics(Entity& e
     return {{result.second.x, result.second.y}, {result.second.vx, result.second.vy}};
 }
 
+PhysicsSystem& system()
+{
+    return gSystem;
+}
+
 }

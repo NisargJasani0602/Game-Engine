@@ -8,7 +8,10 @@
 #include <utility>
 
 Engine::Engine()
-    : window_(nullptr), renderer_(nullptr) {}
+    : window_(nullptr)
+    , renderer_(nullptr)
+    , physicsSystem_(Physics::system())
+{}
 
 Engine::~Engine()
 {
@@ -109,7 +112,6 @@ void Engine::run()
     gameTimeline.start();
     input_handler::setGameTimeline(&gameTimeline);
 
-    const double targetStep = static_cast<double>(Physics::getDeltaTime());
     double accumulator = 0.0;
 
     while (running)
@@ -137,10 +139,12 @@ void Engine::run()
         input::detect();
         input_handler::handleInput();
 
+        const double fixedStep = static_cast<double>(physicsSystem_.fixedDelta());
+
         bool didStep = false;
-        while (accumulator >= targetStep)
+        while (accumulator >= fixedStep)
         {
-            accumulator -= targetStep;
+            accumulator -= fixedStep;
             ++frame;
             didStep = true;
 
@@ -168,11 +172,11 @@ void Engine::run()
                     handleSpriteSheetAnimation(e, frame);
                     handleAutoMovingEntityUpdate(e);
 
-                    // Apply physics (velocity, acceleration, collisions)
-                    auto targetVectors = Physics::applyPhysics(e);
+                    auto states = physicsSystem_.integrate(e, fixedStep);
+                    const PhysicsState& target = states.second;
                     handle_collision(e, world_.entities(),
-                                      targetVectors.first.first, targetVectors.first.second,
-                                      targetVectors.second.first, targetVectors.second.second);
+                                      target.x, target.y,
+                                      target.vx, target.vy);
                 }
 
                 SDL_FRect src{static_cast<float>(e.getCurrentFrameColumn()) * e.getWidth(),

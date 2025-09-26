@@ -34,6 +34,7 @@ namespace Physics
     void setDeltaTime(float dt);
     float getDeltaTime();
     std::pair<std::pair<float,float>, std::pair<float,float>> applyPhysics(Entity& entity);
+    PhysicsSystem& system();
 }
 
 #endif 
