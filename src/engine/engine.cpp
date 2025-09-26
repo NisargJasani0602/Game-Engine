@@ -104,16 +104,20 @@ void Engine::run()
     unsigned long long frame = 0ULL;
 
     loopy::time::Timeline realTimeline;
+    loopy::time::Timeline gameTimeline(&realTimeline);
     realTimeline.start();
-    input_handler::setGameTimeline(&realTimeline);
+    gameTimeline.start();
+    input_handler::setGameTimeline(&gameTimeline);
 
     const double targetStep = static_cast<double>(Physics::getDeltaTime());
     double accumulator = 0.0;
 
     while (running)
     {
-        const double deltaSeconds = realTimeline.tick();
-        accumulator += deltaSeconds;
+        const double realDelta = realTimeline.tick();
+        (void)realDelta;
+        const double gameDelta = gameTimeline.tick();
+        accumulator += gameDelta;
 
         while (SDL_PollEvent(&event))
         {
@@ -166,7 +170,9 @@ void Engine::run()
 
                     // Apply physics (velocity, acceleration, collisions)
                     auto targetVectors = Physics::applyPhysics(e);
-                    handle_collision(e, targetVectors.first.first, targetVectors.first.second, targetVectors.second.first, targetVectors.second.second);
+                    handle_collision(e, world_.entities(),
+                                      targetVectors.first.first, targetVectors.first.second,
+                                      targetVectors.second.first, targetVectors.second.second);
                 }
 
                 SDL_FRect src{static_cast<float>(e.getCurrentFrameColumn()) * e.getWidth(),

@@ -30,7 +30,9 @@ Entity::Entity(std::string name, float x, float y, float width, float height, SD
       updateFunction_(updateFunction),
       pathVectors_(),
       nextPathVectorIndex_(-1),
-      pathVectorUpdatesRemaining_(0) {}
+      pathVectorUpdatesRemaining_(0),
+      inputCommand_()
+{}
 
 // Constructor for the Non-static entities
 Entity::Entity(std::string name, float x, float y, float width, float height, float velocityX, float velocityY, float accelerationX,
@@ -64,7 +66,9 @@ Entity::Entity(std::string name, float x, float y, float width, float height, fl
       updateFunction_(updateFunction),
       pathVectors_(),
       nextPathVectorIndex_(-1),
-      pathVectorUpdatesRemaining_(0) {}
+      pathVectorUpdatesRemaining_(0),
+      inputCommand_()
+{}
 
 std::string Entity::getName() const
 {
@@ -200,6 +204,16 @@ const std::vector<Entity::PathVector> &Entity::getPathVectors() const { return p
 int Entity::getNextPathVectorIndex() const { return nextPathVectorIndex_; }
 int Entity::getPathVectorUpdatesRemaining() const { return pathVectorUpdatesRemaining_; }
 bool Entity::hasPathVectors() const { return !pathVectors_.empty() && nextPathVectorIndex_ >= 0 && nextPathVectorIndex_ < (int)pathVectors_.size(); }
+
+const Entity::InputCommand& Entity::getInputCommand() const
+{
+    return inputCommand_;
+}
+
+void Entity::setInputCommand(const InputCommand& command)
+{
+    inputCommand_ = command;
+}
 
 void Entity::setName(const std::string &name)
 {

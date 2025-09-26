@@ -58,28 +58,28 @@ static void applyMovement(Entity* ent, const input_handler::KeyMap& km)
 {
     if (!ent) return;
 
-    const bool up = input::down(km.up);
-    const bool down = input::down(km.down);
-    const bool left = input::down(km.left);
-    const bool right = input::down(km.right);
+    Entity::InputCommand cmd;
+    cmd.moveUp = input::down(km.up);
+    cmd.moveDown = input::down(km.down);
+    cmd.moveLeft = input::down(km.left);
+    cmd.moveRight = input::down(km.right);
+    cmd.jumpPressed = input::pressed(km.jump);
 
-    // Horizontal velocity
+    ent->setInputCommand(cmd);
+
     float vx = 0.0f;
-    if (left && !right)  vx = -gMoveSpeed;
-    if (right && !left)  vx =  gMoveSpeed;
+    if (cmd.moveLeft && !cmd.moveRight)  vx = -gMoveSpeed;
+    if (cmd.moveRight && !cmd.moveLeft)  vx =  gMoveSpeed;
     ent->setVelocityX(vx);
 
-    // Vertical for top-down; jump edge for platformer
     if (!ent->getisAffectedByGravity()) {
         float vy = 0.0f;
-        if (up && !down)    vy = -gMoveSpeed;
-        if (down && !up)    vy =  gMoveSpeed;
+        if (cmd.moveUp && !cmd.moveDown)    vy = -gMoveSpeed;
+        if (cmd.moveDown && !cmd.moveUp)    vy =  gMoveSpeed;
         ent->setVelocityY(vy);
-    } else {
-        if (input::pressed(km.jump) && ent->isJumping() == false) {
-            ent->setVelocityY(-gJumpImpulse);
-            ent->setJumping(true);
-        }
+    } else if (cmd.jumpPressed && !ent->isJumping()) {
+        ent->setVelocityY(-gJumpImpulse);
+        ent->setJumping(true);
     }
 }
 
@@ -95,15 +95,14 @@ void handleInput()
     }
 
     // Toggle render scaling modes with Ctrl+N / Ctrl+M
-    const bool ctrlDown = input::down(SDL_SCANCODE_LCTRL) || input::down(SDL_SCANCODE_RCTRL);
     if (gScaler && gRenderer && gEntities) {
-        if (ctrlDown && input::pressed(SDL_SCANCODE_N)) {
+        if (input::pressed(SDL_SCANCODE_N)) {
             if (gScaler->mode != scaling::ScalingMode::ProportionalLogical) {
                 gScaler->setMode(scaling::ScalingMode::ProportionalLogical, gRenderer, *gEntities);
                 SDL_Log("Scaling mode: Proportional (logical letterbox)");
             }
         }
-        if (ctrlDown && input::pressed(SDL_SCANCODE_M)) {
+        if (input::pressed(SDL_SCANCODE_M)) {
             if (gScaler->mode != scaling::ScalingMode::ConstantPixels) {
                 gScaler->setMode(scaling::ScalingMode::ConstantPixels, gRenderer, *gEntities);
                 SDL_Log("Scaling mode: Constant pixel size");
@@ -157,5 +156,8 @@ void handleEvent(const SDL_Event& e)
 }
 
 bool isPaused() { return gPaused; }
+
+float getMoveSpeed() { return gMoveSpeed; }
+float getJumpImpulse() { return gJumpImpulse; }
 
 }

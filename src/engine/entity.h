@@ -28,6 +28,15 @@ public:
         int updates;
     };
 
+    struct InputCommand
+    {
+        bool moveLeft = false;
+        bool moveRight = false;
+        bool moveUp = false;
+        bool moveDown = false;
+        bool jumpPressed = false;
+    };
+
     // Getters
     std::string getName() const;
     float getX() const;
@@ -59,6 +68,9 @@ public:
     int getNextPathVectorIndex() const;
     int getPathVectorUpdatesRemaining() const;
     bool hasPathVectors() const;
+
+    const InputCommand& getInputCommand() const;
+    void setInputCommand(const InputCommand& command);
 
     // Setters
     void setName(const std::string &name);
@@ -132,6 +144,8 @@ private:
     std::vector<PathVector> pathVectors_;
     int nextPathVectorIndex_;
     int pathVectorUpdatesRemaining_;
+
+    InputCommand inputCommand_;
 };
 
 #endif

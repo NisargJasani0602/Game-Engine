@@ -4,6 +4,7 @@
 
 #include <SDL3/SDL.h>
 #include <utility>
+#include <vector>
 
 #include "entity.h"
 
@@ -11,6 +12,7 @@
 std::pair<bool, bool> areEntitiesColliding(const Entity &a, const Entity &b);
 
 // Move entity to target while resolving collisions; updates position and velocity
-void handle_collision(Entity& e, float targetX, float targetY, float targetVx, float targetVy);
+void handle_collision(Entity& e, std::vector<Entity>& entities,
+                      float targetX, float targetY, float targetVx, float targetVy);
 
 #endif // COLLISION_H

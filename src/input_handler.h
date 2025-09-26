@@ -40,4 +40,7 @@ void setScalingController(scaling::Controller* controller, SDL_Renderer* rendere
 
 void setGameTimeline(loopy::time::Timeline* timeline);
 
+float getMoveSpeed();
+float getJumpImpulse();
+
 }

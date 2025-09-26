@@ -1,43 +1,76 @@
 #include "physics.h"
 
-// Defaults tuned for pixel units: ~2000 px/s^2 feels platformer-like
-float Physics::gravity = 2000.0f;
-float Physics::deltaTime = 1.0f / 60.0f;
+namespace
+{
+constexpr float kDefaultGravity = 2000.0f;
+constexpr float kDefaultFixedDelta = 1.0f / 60.0f;
+}
 
-std::pair<std::pair<float,float>, std::pair<float,float>> Physics::applyPhysics(Entity& e) {
-    // Read current state
-    float x = e.getX();
-    float y = e.getY();
-    float vx = e.getVelocityX();
-    float vy = e.getVelocityY();
-    float ax = e.getAccelerationX();
-    float ay = e.getAccelerationY();
-    if (!e.isMovable()) return {{x, y}, {vx, vy}};
+PhysicsSystem::PhysicsSystem()
+    : gravity_(kDefaultGravity), fixedDelta_(kDefaultFixedDelta)
+{
+}
 
-    // Apply gravity if the entity is affected by it
-    if (e.getisAffectedByGravity()) {
-        ay += gravity;
+std::pair<PhysicsState, PhysicsState> PhysicsSystem::integrate(Entity& e, double deltaSeconds) const
+{
+    PhysicsState current{e.getX(), e.getY(), e.getVelocityX(), e.getVelocityY()};
+    PhysicsState target = current;
+
+    if (!e.isMovable())
+    {
+        return {current, target};
     }
 
-    // Semi-implicit Euler integration using the entity's own acceleration
-    vx += ax * deltaTime;
-    vy += ay * deltaTime;
+    float ax = e.getAccelerationX();
+    float ay = e.getAccelerationY();
 
-    float targetX = x + vx * deltaTime;
-    float targetY = y + vy * deltaTime;
+    if (e.getisAffectedByGravity())
+    {
+        ay += gravity_;
+    }
 
-    return {{targetX, targetY}, {vx, vy}};
+    const float dt = static_cast<float>(deltaSeconds);
+    target.vx += ax * dt;
+    target.vy += ay * dt;
+    target.x = current.x + target.vx * dt;
+    target.y = current.y + target.vy * dt;
+
+    return {current, target};
 }
 
-void Physics::setGravity(float g) { 
-    gravity = g; 
+void PhysicsSystem::setGravity(float g)
+{
+    gravity_ = g;
 }
-float Physics::getGravity() { 
-    return gravity; 
+
+float PhysicsSystem::gravity() const
+{
+    return gravity_;
 }
-void Physics::setDeltaTime(float dt) { 
-    deltaTime = dt; 
+
+void PhysicsSystem::setFixedDelta(float dt)
+{
+    fixedDelta_ = dt;
 }
-float Physics::getDeltaTime() { 
-    return deltaTime; 
+
+float PhysicsSystem::fixedDelta() const
+{
+    return fixedDelta_;
+}
+
+namespace Physics
+{
+
+static PhysicsSystem gSystem;
+
+void setGravity(float g) { gSystem.setGravity(g); }
+float getGravity() { return gSystem.gravity(); }
+void setDeltaTime(float dt) { gSystem.setFixedDelta(dt); }
+float getDeltaTime() { return gSystem.fixedDelta(); }
+std::pair<std::pair<float,float>, std::pair<float,float>> applyPhysics(Entity& entity)
+{
+    auto result = gSystem.integrate(entity, gSystem.fixedDelta());
+    return {{result.second.x, result.second.y}, {result.second.vx, result.second.vy}};
+}
+
 }
