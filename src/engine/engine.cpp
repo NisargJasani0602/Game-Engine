@@ -148,11 +148,6 @@ void Engine::run()
             ++frame;
             didStep = true;
 
-            // Clear frame
-            SDL_SetRenderDrawColor(renderer_, 0, 0, 255, 255);
-            SDL_RenderClear(renderer_);
-
-            // Update, animate and render entities
             for (auto &e : world_.entities())
             {
                 if (e.isDisabled())
@@ -173,40 +168,49 @@ void Engine::run()
                     handleAutoMovingEntityUpdate(e);
 
                     auto states = physicsSystem_.integrate(e, fixedStep);
-                    const PhysicsState& target = states.second;
+                    const PhysicsState &target = states.second;
                     handle_collision(e, world_.entities(),
                                       target.x, target.y,
                                       target.vx, target.vy);
                 }
-
-                SDL_FRect src{static_cast<float>(e.getCurrentFrameColumn()) * e.getWidth(),
-                              e.getCurrentFrameRow() * e.getHeight(),
-                              e.getWidth(),
-                              e.getHeight()};
-
-                const float scale = e.getScale();
-                SDL_FRect dst{e.getX(), e.getY(), e.getWidth() * scale, e.getHeight() * scale};
-
-                if (SDL_Texture *tex = e.getTexture())
-                {
-                    SDL_RenderTexture(renderer_, tex, &src, &dst);
-                }
             }
-
-            if (input_handler::isPaused())
-            {
-                int irw = 0, irh = 0;
-                SDL_GetRenderOutputSize(renderer_, &irw, &irh);
-                const float rw = static_cast<float>(irw);
-                const float rh = static_cast<float>(irh);
-                SDL_SetRenderDrawBlendMode(renderer_, SDL_BLENDMODE_BLEND);
-                SDL_SetRenderDrawColor(renderer_, 0, 0, 0, 160);
-                SDL_FRect fade{0.0f, 0.0f, rw, rh};
-                SDL_RenderFillRect(renderer_, &fade);
-            }
-
-            SDL_RenderPresent(renderer_);
         }
+
+        SDL_SetRenderDrawColor(renderer_, 0, 0, 255, 255);
+        SDL_RenderClear(renderer_);
+
+        for (const auto &e : world_.entities())
+        {
+            if (e.isDisabled())
+                continue;
+
+            SDL_FRect src{static_cast<float>(e.getCurrentFrameColumn()) * e.getWidth(),
+                          e.getCurrentFrameRow() * e.getHeight(),
+                          e.getWidth(),
+                          e.getHeight()};
+
+            const float scale = e.getScale();
+            SDL_FRect dst{e.getX(), e.getY(), e.getWidth() * scale, e.getHeight() * scale};
+
+            if (SDL_Texture *tex = e.getTexture())
+            {
+                SDL_RenderTexture(renderer_, tex, &src, &dst);
+            }
+        }
+
+        if (input_handler::isPaused())
+        {
+            int irw = 0, irh = 0;
+            SDL_GetRenderOutputSize(renderer_, &irw, &irh);
+            const float rw = static_cast<float>(irw);
+            const float rh = static_cast<float>(irh);
+            SDL_SetRenderDrawBlendMode(renderer_, SDL_BLENDMODE_BLEND);
+            SDL_SetRenderDrawColor(renderer_, 0, 0, 0, 160);
+            SDL_FRect fade{0.0f, 0.0f, rw, rh};
+            SDL_RenderFillRect(renderer_, &fade);
+        }
+
+        SDL_RenderPresent(renderer_);
 
         if (!didStep)
         {
