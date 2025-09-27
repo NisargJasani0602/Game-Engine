@@ -20,7 +20,7 @@ ClientNetwork::~ClientNetwork()
     disconnect();
 }
 
-void ClientNetwork::connect(const std::string& commandEndpoint, const std::string& snapshotEndpoint)
+PlayerId ClientNetwork::connect(const std::string& commandEndpoint, const std::string& snapshotEndpoint)
 {
     disconnect();
 
@@ -36,12 +36,42 @@ void ClientNetwork::connect(const std::string& commandEndpoint, const std::strin
     snapshotSocket_.set(zmq::sockopt::subscribe, "");
     snapshotSocket_.set(zmq::sockopt::rcvtimeo, 10);
 
-    running_ = true;
-    snapshotThread_ = std::thread([this]() { snapshotThreadFn(); });
-
     commandEndpoint_ = commandEndpoint;
     snapshotEndpoint_ = snapshotEndpoint;
     connected_ = true;
+
+    PlayerCommand registerCommand{};
+    registerCommand.type = CommandType::Register;
+    registerCommand.frame = 0;
+
+    zmq::message_t request(sizeof(PlayerCommand));
+    std::memcpy(request.data(), &registerCommand, sizeof(PlayerCommand));
+    if (!commandSocket_.send(request, zmq::send_flags::none))
+    {
+        connected_ = false;
+        return {};
+    }
+
+    zmq::message_t reply;
+    if (!commandSocket_.recv(reply, zmq::recv_flags::none) || reply.size() != sizeof(CommandReply))
+    {
+        connected_ = false;
+        return {};
+    }
+
+    CommandReply commandReply{};
+    std::memcpy(&commandReply, reply.data(), sizeof(CommandReply));
+    playerId_ = commandReply.playerId;
+    if (playerId_.value == 0)
+    {
+        connected_ = false;
+        return {};
+    }
+
+    running_ = true;
+    snapshotThread_ = std::thread([this]() { snapshotThreadFn(); });
+
+    return playerId_;
 }
 
 void ClientNetwork::disconnect()
@@ -68,11 +98,12 @@ void ClientNetwork::disconnect()
     }
 
     connected_ = false;
+    playerId_ = {};
 }
 
 bool ClientNetwork::sendCommand(const PlayerCommand& command)
 {
-    if (!connected_)
+    if (!connected_ || playerId_.value == 0)
     {
         return false;
     }
@@ -89,7 +120,7 @@ bool ClientNetwork::sendCommand(const PlayerCommand& command)
 
         zmq::message_t reply;
         auto recvResult = commandSocket_.recv(reply, zmq::recv_flags::none);
-        if (!recvResult)
+        if (!recvResult || reply.size() != sizeof(CommandReply))
         {
             return false;
         }

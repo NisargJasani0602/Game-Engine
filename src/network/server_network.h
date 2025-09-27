@@ -33,6 +33,7 @@ private:
 
     std::thread commandThread_;
     std::atomic<bool> running_;
+    std::atomic<std::uint32_t> nextPlayerId_{1};
 
     CommandQueue incomingCommands_;
     std::mutex snapshotMutex_;

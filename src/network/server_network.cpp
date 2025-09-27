@@ -116,6 +116,13 @@ void ServerNetwork::commandThreadFn()
         if (request.size() == sizeof(PlayerCommand))
         {
             std::memcpy(&command, request.data(), sizeof(PlayerCommand));
+            if (command.type == CommandType::Register)
+            {
+                if (command.playerId.value == 0)
+                {
+                    command.playerId.value = nextPlayerId_.fetch_add(1);
+                }
+            }
             incomingCommands_.push(command);
         }
 
@@ -125,8 +132,12 @@ void ServerNetwork::commandThreadFn()
             snapshotCopy = latestSnapshot_;
         }
 
-        zmq::message_t reply(sizeof(snapshotCopy.frame));
-        std::memcpy(reply.data(), &snapshotCopy.frame, sizeof(snapshotCopy.frame));
+        CommandReply replyPayload{};
+        replyPayload.acknowledgedFrame = snapshotCopy.frame;
+        replyPayload.playerId = command.playerId;
+
+        zmq::message_t reply(sizeof(CommandReply));
+        std::memcpy(reply.data(), &replyPayload, sizeof(CommandReply));
         try
         {
             commandSocket_.send(reply, zmq::send_flags::none);

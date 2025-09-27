@@ -5,6 +5,7 @@
 #include "simulation.h"
 #include "../client/client_app.h"
 #include "scaling.h"
+#include "net_types.h"
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
 #include <SDL3_image/SDL_image.h>
@@ -24,6 +25,8 @@ private:
     RenderSystem renderSystem_;
     client::ClientApp clientApp_;
     net::ClientNetwork* clientNetwork_;
+    PlayerId localPlayerId_{};
+    Entity* localPlayer_ = nullptr;
 
 public:
     Engine();
@@ -37,7 +40,9 @@ public:
     Simulation& simulation() { return simulation_; }
     const Simulation& simulation() const { return simulation_; }
 
-    void setClientNetwork(net::ClientNetwork* network);
+    void setClientNetwork(net::ClientNetwork* network, PlayerId playerId);
+    void setLocalPlayer(Entity* entity, PlayerId playerId);
+    PlayerId localPlayerId() const { return localPlayerId_; }
 
     // Expose renderer for texture creation (read-only access)
     SDL_Renderer* getRenderer() const { return renderer_; }

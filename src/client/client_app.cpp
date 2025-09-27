@@ -12,6 +12,7 @@ PlayerCommand ClientApp::captureCommand(std::uint64_t nextFrame) const
 {
     PlayerCommand command;
     command.frame = nextFrame;
+    command.playerId = simulation_.localPlayerId();
 
     for (const auto& entity : simulation_.world().entities())
     {
@@ -28,4 +29,3 @@ PlayerCommand ClientApp::captureCommand(std::uint64_t nextFrame) const
 }
 
 } // namespace client
-

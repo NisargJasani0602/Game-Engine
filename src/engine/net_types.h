@@ -1,9 +1,16 @@
 #pragma once
 
 #include <cstdint>
+#include <cstdint>
 #include <string>
 
 #include "entity.h"
+
+enum class CommandType : std::uint32_t
+{
+    Register = 0,
+    Input = 1
+};
 
 struct PlayerId
 {
@@ -12,9 +19,18 @@ struct PlayerId
 
 struct PlayerCommand
 {
+    CommandType type = CommandType::Input;
     std::uint64_t frame = 0;
     PlayerId playerId{};
     Entity::InputCommand input;
+};
+
+struct CommandReply
+{
+    std::uint64_t acknowledgedFrame = 0;
+    PlayerId playerId{};
+    float spawnX = 0.0f;
+    float spawnY = 0.0f;
 };
 
 struct PlayerState

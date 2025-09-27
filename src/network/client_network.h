@@ -18,11 +18,13 @@ public:
     ClientNetwork();
     ~ClientNetwork();
 
-    void connect(const std::string& commandEndpoint, const std::string& snapshotEndpoint);
+    PlayerId connect(const std::string& commandEndpoint, const std::string& snapshotEndpoint);
     void disconnect();
 
     SimulationSnapshot latestSnapshot() const;
     bool sendCommand(const PlayerCommand& command);
+
+    PlayerId playerId() const { return playerId_; }
 
 private:
     void snapshotThreadFn();
@@ -40,6 +42,7 @@ private:
     std::string commandEndpoint_;
     std::string snapshotEndpoint_;
     std::atomic<bool> connected_;
+    PlayerId playerId_{};
 };
 
 } // namespace net

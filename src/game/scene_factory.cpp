@@ -1,6 +1,7 @@
 #include "scene_factory.h"
 
 #include <SDL3_image/SDL_image.h>
+#include <string>
 
 namespace scene
 {
@@ -181,6 +182,41 @@ Entity* spawnServerPlayer(Simulation& simulation, PlayerId preferred)
         simulation.registerPlayer(player, preferred);
     }
     return player;
+}
+
+Entity* spawnClientRemotePlayer(Simulation& simulation, SDL_Renderer* renderer, PlayerId id)
+{
+    static SDL_Texture* remoteTexture = nullptr;
+    if (!remoteTexture && renderer)
+    {
+        remoteTexture = loadTexture(renderer, "media/darkworld_character_cainhurst_right.png");
+    }
+
+    SceneAssets assets;
+    assets.player = remoteTexture;
+
+    auto playerDimsTexture = textureDimensions(assets.player,
+                                              kPlayerWidthFallback * 4.0f,
+                                              kPlayerHeightFallback);
+    float playerFrameWidth = playerDimsTexture.width / 4.0f;
+    float playerFrameHeight = playerDimsTexture.height;
+    std::string name = "RemotePlayer_" + std::to_string(id.value);
+    Entity remote(name,
+                  0.0f,
+                  0.0f,
+                  playerFrameWidth,
+                  playerFrameHeight,
+                  0, 0, 0, 0, true, false, false, false, true, assets.player,
+                  4, 1, 20, 1.5f, false, [](Entity&){});
+    Entity* entity = simulation.addEntity(remote);
+    if (entity)
+    {
+        entity->setControllable(false);
+        entity->setMovable(true);
+        entity->setisAffectedByGravity(false);
+        entity->isCollidable(false);
+    }
+    return entity;
 }
 
 } // namespace scene

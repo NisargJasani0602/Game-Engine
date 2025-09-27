@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <unordered_map>
 #include <vector>
+#include <functional>
 
 #include "world.h"
 #include "physics.h"
@@ -40,6 +41,9 @@ public:
     Entity* entityForPlayer(PlayerId id);
     void setMode(Mode mode);
     Mode mode() const;
+    void setRemotePlayerFactory(std::function<Entity*(PlayerId)> factory);
+    void setLocalPlayerId(PlayerId id);
+    PlayerId localPlayerId() const;
 
 private:
     World world_;
@@ -55,4 +59,8 @@ private:
 
     Entity* ensureEntityForPlayer(PlayerId id);
     Mode mode_ = Mode::Authority;
+    std::function<Entity*(PlayerId)> remotePlayerFactory_;
+    PlayerId localPlayerId_{};
+
+    void applyCommand(const PlayerCommand& command);
 };

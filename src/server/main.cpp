@@ -10,7 +10,6 @@ int main()
 {
     server::ServerApp server;
     scene::populateServerEnvironment(server.simulation());
-    scene::spawnServerPlayer(server.simulation(), PlayerId{});
     server.start();
 
     std::cout << "Server started. Press Ctrl+C to stop.\n";

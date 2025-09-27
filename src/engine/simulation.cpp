@@ -2,6 +2,12 @@
 
 #include <algorithm>
 
+namespace
+{
+constexpr float kCommandMoveSpeed = 300.0f;
+constexpr float kCommandJumpImpulse = 800.0f;
+}
+
 Simulation::Simulation()
     : physicsSystem_(Physics::system())
 {
@@ -136,7 +142,22 @@ Entity* Simulation::ensureEntityForPlayer(PlayerId id)
         playerToEntity_[id.value] = entityId;
         entityToPlayer_[entityId] = id;
         nextPlayerId_ = std::max(nextPlayerId_, id.value + 1);
-        return &entity;
+    return &entity;
+    }
+
+    if (remotePlayerFactory_)
+    {
+        if (Entity* created = remotePlayerFactory_(id))
+        {
+            const World::EntityId entityId = world_.idForEntity(created);
+            if (entityId != World::InvalidId)
+            {
+                playerToEntity_[id.value] = entityId;
+                entityToPlayer_[entityId] = id;
+                nextPlayerId_ = std::max(nextPlayerId_, id.value + 1);
+                return created;
+            }
+        }
     }
 
     return nullptr;
@@ -152,8 +173,35 @@ Simulation::Mode Simulation::mode() const
     return mode_;
 }
 
+void Simulation::setRemotePlayerFactory(std::function<Entity*(PlayerId)> factory)
+{
+    remotePlayerFactory_ = std::move(factory);
+}
+
+void Simulation::setLocalPlayerId(PlayerId id)
+{
+    localPlayerId_ = id;
+}
+
+PlayerId Simulation::localPlayerId() const
+{
+    return localPlayerId_;
+}
+
 void Simulation::update(double fixedStepSeconds, std::uint64_t frame, bool paused)
 {
+    if (mode_ == Mode::Authority)
+    {
+        PlayerCommand command;
+        while (commandQueue_.pop(command))
+        {
+            if (command.type == CommandType::Input)
+            {
+                applyCommand(command);
+            }
+        }
+    }
+
     if (paused)
     {
         return;
@@ -202,6 +250,52 @@ void Simulation::update(double fixedStepSeconds, std::uint64_t frame, bool pause
                                  target.x, target.y,
                                  target.vx, target.vy,
                                  &eventBus_);
+    }
+}
+
+void Simulation::applyCommand(const PlayerCommand& command)
+{
+    if (command.playerId.value == 0)
+    {
+        return;
+    }
+
+    Entity* entity = ensureEntityForPlayer(command.playerId);
+    if (!entity)
+    {
+        return;
+    }
+
+    entity->setInputCommand(command.input);
+
+    float vx = 0.0f;
+    if (command.input.moveLeft && !command.input.moveRight)
+    {
+        vx = -kCommandMoveSpeed;
+    }
+    else if (command.input.moveRight && !command.input.moveLeft)
+    {
+        vx = kCommandMoveSpeed;
+    }
+    entity->setVelocityX(vx);
+
+    if (!entity->getisAffectedByGravity())
+    {
+        float vy = 0.0f;
+        if (command.input.moveUp && !command.input.moveDown)
+        {
+            vy = -kCommandMoveSpeed;
+        }
+        else if (command.input.moveDown && !command.input.moveUp)
+        {
+            vy = kCommandMoveSpeed;
+        }
+        entity->setVelocityY(vy);
+    }
+    else if (command.input.jumpPressed && !entity->isJumping())
+    {
+        entity->setVelocityY(-kCommandJumpImpulse);
+        entity->setJumping(true);
     }
 }
 

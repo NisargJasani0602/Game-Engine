@@ -4,6 +4,7 @@
 #include "../input.h"
 #include "../input_handler.h"
 #include "../network/client_network.h"
+#include "../game/scene_factory.h"
 #include <utility>
 #include <iostream>
 
@@ -15,9 +16,10 @@ Engine::Engine()
     , clientNetwork_(nullptr)
 {}
 
-void Engine::setClientNetwork(net::ClientNetwork* network)
+void Engine::setClientNetwork(net::ClientNetwork* network, PlayerId playerId)
 {
     clientNetwork_ = network;
+    localPlayerId_ = playerId;
     if (network)
     {
         simulation_.setMode(Simulation::Mode::Replica);
@@ -26,6 +28,18 @@ void Engine::setClientNetwork(net::ClientNetwork* network)
     {
         simulation_.setMode(Simulation::Mode::Authority);
     }
+    simulation_.setLocalPlayerId(localPlayerId_);
+}
+
+void Engine::setLocalPlayer(Entity* entity, PlayerId playerId)
+{
+    localPlayer_ = entity;
+    localPlayerId_ = playerId;
+    if (entity)
+    {
+        simulation_.registerPlayer(entity, playerId);
+    }
+    simulation_.setLocalPlayerId(localPlayerId_);
 }
 
 Engine::~Engine()
@@ -52,6 +66,9 @@ bool Engine::init(const char *title, int width, int height)
     renderSystem_.setRenderer(renderer_);
     scaler_.init(window_, renderer_, width, height, simulation_.world().entities());
     input_handler::setScalingController(&scaler_, renderer_, &simulation_.world().entities());
+    simulation_.setRemotePlayerFactory([this](PlayerId id) {
+        return scene::spawnClientRemotePlayer(simulation_, renderer_, id);
+    });
     return true;
 }
 
@@ -67,6 +84,7 @@ void Engine::run()
     SDL_Event event;
     unsigned long long frame = 0ULL;
     std::uint64_t lastSnapshotFrame = 0;
+    bool haveSnapshot = false;
     std::uint64_t lastCommandFrameSent = 0;
 
     loopy::time::Timeline realTimeline;
@@ -109,7 +127,8 @@ void Engine::run()
             if (snapshot.frame > lastSnapshotFrame)
             {
                 lastSnapshotFrame = snapshot.frame;
-                simulation_.applySnapshot(snapshot, false);
+                haveSnapshot = true;
+                simulation_.applySnapshot(snapshot, true);
             }
         }
 
@@ -126,12 +145,21 @@ void Engine::run()
         }
 
         PlayerCommand command = clientApp_.captureCommand(frame + 1);
-        simulation_.commandQueue().push(command);
-        if (clientNetwork_ && command.frame > lastCommandFrameSent)
+        command.type = CommandType::Input;
+        command.playerId = localPlayerId_;
+        if (simulation_.mode() == Simulation::Mode::Authority)
+        {
+            simulation_.commandQueue().push(command);
+        }
+        if (clientNetwork_ && haveSnapshot && command.frame > lastCommandFrameSent)
         {
             if (clientNetwork_->sendCommand(command))
             {
                 lastCommandFrameSent = command.frame;
+            }
+            else
+            {
+                SDL_Log("Failed to send command for player %u", command.playerId.value);
             }
         }
 

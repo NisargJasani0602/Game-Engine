@@ -1,5 +1,7 @@
 #include "server_app.h"
 
+#include "../game/scene_factory.h"
+
 #include <chrono>
 #include <thread>
 
@@ -49,7 +51,14 @@ void ServerApp::tick()
     PlayerCommand command;
     while (network_.pollCommand(command))
     {
-        simulation_.commandQueue().push(command);
+        if (command.type == CommandType::Register)
+        {
+            scene::spawnServerPlayer(simulation_, command.playerId);
+        }
+        else
+        {
+            simulation_.commandQueue().push(command);
+        }
     }
 
     while (accumulator_ >= fixedStep_)

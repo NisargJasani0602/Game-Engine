@@ -19,12 +19,18 @@ int main(int argc, char** argv)
     }
 
     net::ClientNetwork network;
-    network.connect("tcp://localhost:5555", "tcp://localhost:5556");
-    engine.setClientNetwork(&network);
+    PlayerId playerId = network.connect("tcp://localhost:5555", "tcp://localhost:5556");
+    if (playerId.value == 0)
+    {
+        std::cerr << "Failed to register with server" << std::endl;
+        return 1;
+    }
+    engine.setClientNetwork(&network, playerId);
 
     if (Entity* player = scene::populateClientScene(engine.simulation(), engine.getRenderer()))
     {
         input_handler::setControlledEntity(player);
+        engine.setLocalPlayer(player, playerId);
     }
 
     engine.run();
