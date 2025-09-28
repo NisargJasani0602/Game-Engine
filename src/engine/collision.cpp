@@ -64,6 +64,23 @@ void CollisionSystem::resolve(Entity& e, std::vector<Entity>& entities,
         }
     }
 
+    // Optional horizontal pushback for controllable entities on collision to avoid sticking
+    if (e.isControllable() && collidedX)
+    {
+        const float push = 6.0f; // small nudge in pixels
+        // Push opposite to attempted motion on X; if no motion, push opposite to dirX computed from target delta
+        const float pushDir = (targetVx != 0.0f) ? (targetVx > 0.0f ? -1.0f : 1.0f)
+                                                 : (dirX > 0.0f ? -1.0f : (dirX < 0.0f ? 1.0f : 0.0f));
+        if (pushDir != 0.0f)
+        {
+            const float nx = x + pushDir * push;
+            if (!wouldCollideWithAny(*this, &e, entities, nx, y, nullptr, nullptr, pushDir, 0.0f, eventBus))
+            {
+                x = nx;
+            }
+        }
+    }
+
     // Commit. Keep previous velocity on axes that collided; otherwise take target velocity
     e.setX(x);
     e.setY(y);

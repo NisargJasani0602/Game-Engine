@@ -267,36 +267,11 @@ void Simulation::applyCommand(const PlayerCommand& command)
     }
 
     entity->setInputCommand(command.input);
-
-    float vx = 0.0f;
-    if (command.input.moveLeft && !command.input.moveRight)
-    {
-        vx = -kCommandMoveSpeed;
-    }
-    else if (command.input.moveRight && !command.input.moveLeft)
-    {
-        vx = kCommandMoveSpeed;
-    }
-    entity->setVelocityX(vx);
-
-    if (!entity->getisAffectedByGravity())
-    {
-        float vy = 0.0f;
-        if (command.input.moveUp && !command.input.moveDown)
-        {
-            vy = -kCommandMoveSpeed;
-        }
-        else if (command.input.moveDown && !command.input.moveUp)
-        {
-            vy = kCommandMoveSpeed;
-        }
-        entity->setVelocityY(vy);
-    }
-    else if (command.input.jumpPressed && !entity->isJumping())
-    {
-        entity->setVelocityY(-kCommandJumpImpulse);
-        entity->setJumping(true);
-    }
+    entity->setX(command.x);
+    entity->setY(command.y);
+    entity->setVelocityX(command.vx);
+    entity->setVelocityY(command.vy);
+    entity->setJumping(command.jumping);
 }
 
 SimulationSnapshot Simulation::snapshot(std::uint64_t frame) const
@@ -352,6 +327,11 @@ void Simulation::applySnapshot(const SimulationSnapshot& snapshot, bool includeP
     {
         for (const auto& playerState : snapshot.players)
         {
+            if (playerState.playerId.value == localPlayerId_.value && mode_ == Mode::Replica)
+            {
+                continue;
+            }
+
             Entity* entity = ensureEntityForPlayer(playerState.playerId);
             if (!entity)
             {

@@ -23,6 +23,12 @@ struct PlayerCommand
     std::uint64_t frame = 0;
     PlayerId playerId{};
     Entity::InputCommand input;
+    // Client-authoritative state for controllable entities
+    float x = 0.0f;
+    float y = 0.0f;
+    float vx = 0.0f;
+    float vy = 0.0f;
+    bool jumping = false;
 };
 
 struct CommandReply

@@ -48,6 +48,9 @@ void ServerApp::tick()
     const double deltaSeconds = gameTimeline_.tick();
     accumulator_ += deltaSeconds;
 
+    // Keep server step size in sync with current physics settings
+    const double currentStep = static_cast<double>(simulation_.physics().fixedDelta());
+
     PlayerCommand command;
     while (network_.pollCommand(command))
     {
@@ -61,15 +64,15 @@ void ServerApp::tick()
         }
     }
 
-    while (accumulator_ >= fixedStep_)
+    while (accumulator_ >= currentStep)
     {
-        accumulator_ -= fixedStep_;
+        accumulator_ -= currentStep;
         ++frame_;
-        simulation_.update(fixedStep_, frame_, false);
+        simulation_.update(currentStep, frame_, false);
         network_.broadcastSnapshot(simulation_.snapshot(frame_));
     }
 
-    if (accumulator_ < fixedStep_)
+    if (accumulator_ < currentStep)
     {
         std::this_thread::sleep_for(std::chrono::milliseconds(1));
     }

@@ -121,7 +121,7 @@ void populateEnvironmentEntities(Simulation& simulation, const SceneAssets& asse
     auto movingDims2 = textureDimensions(assets.movingPlatform2,
                                          kMovingPlatformWidthFallback,
                                          kMovingPlatformHeightFallback);
-    Entity movingPlatform2("movingPlatform2", static_cast<float>(kGameWindowWidth - 10), 500.0f,
+    Entity movingPlatform2("movingPlatform2", static_cast<float>(kGameWindowWidth - 10), 700.0f,
                            movingDims2.width, movingDims2.height,
                            0, 0, 0, 0, true, false, false, true, true, assets.movingPlatform2,
                            1, 0, 0, 0.075f, false, [](Entity&){});

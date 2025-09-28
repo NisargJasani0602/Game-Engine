@@ -144,22 +144,33 @@ void Engine::run()
             simulation_.update(fixedStep, frame, input_handler::isPaused());
         }
 
-        PlayerCommand command = clientApp_.captureCommand(frame + 1);
-        command.type = CommandType::Input;
-        command.playerId = localPlayerId_;
+        // Local-authority (no server): feed input to simulation once per sim step
         if (simulation_.mode() == Simulation::Mode::Authority)
         {
-            simulation_.commandQueue().push(command);
+            PlayerCommand localCmd = clientApp_.captureCommand(frame + 1);
+            localCmd.type = CommandType::Input;
+            localCmd.playerId = localPlayerId_;
+            simulation_.commandQueue().push(localCmd);
         }
-        if (clientNetwork_ && haveSnapshot && command.frame > lastCommandFrameSent)
+
+        // Networked mode: send commands at a steady heartbeat (fixedStep), even with no key presses.
+        static double commandAccumulator = 0.0;
+        // Use real time for network heartbeat so client time scaling
+        // does not desync command rate from the server.
+        commandAccumulator += realDelta;
+        while (clientNetwork_ && commandAccumulator >= fixedStep)
         {
-            if (clientNetwork_->sendCommand(command))
+            commandAccumulator -= fixedStep;
+            PlayerCommand netCmd = clientApp_.captureCommand(lastCommandFrameSent + 1);
+            netCmd.type = CommandType::Input;
+            netCmd.playerId = localPlayerId_;
+            if (clientNetwork_->sendCommand(netCmd))
             {
-                lastCommandFrameSent = command.frame;
+                lastCommandFrameSent = netCmd.frame;
             }
             else
             {
-                SDL_Log("Failed to send command for player %u", command.playerId.value);
+                SDL_Log("Failed to send command for player %u", netCmd.playerId.value);
             }
         }
 

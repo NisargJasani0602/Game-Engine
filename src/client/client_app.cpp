@@ -22,6 +22,12 @@ PlayerCommand ClientApp::captureCommand(std::uint64_t nextFrame) const
         }
 
         command.input = entity.getInputCommand();
+        // Include full local state so server can mirror the controllable entity
+        command.x = entity.getX();
+        command.y = entity.getY();
+        command.vx = entity.getVelocityX();
+        command.vy = entity.getVelocityY();
+        command.jumping = entity.isJumping();
         break;
     }
 
