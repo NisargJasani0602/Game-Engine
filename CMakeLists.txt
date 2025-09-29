@@ -55,6 +55,7 @@ target_include_directories(server_app PRIVATE ${ZMQ_INCLUDE_DIRS} ${CPPZMQ_INCLU
 target_link_directories(server_app PRIVATE ${ZMQ_LIBRARY_DIRS})
 target_link_libraries(server_app PRIVATE ${ZMQ_LIBRARIES})
 
+
 add_executable(client_app
   ./src/client/main.cpp
   ./src/client/client_app.cpp

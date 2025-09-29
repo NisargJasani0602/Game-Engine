@@ -4,7 +4,8 @@
 
 namespace
 {
-constexpr SDL_Color kBackgroundColor{0, 0, 255, 255};
+// Deep charcoal navy background for a modern dark theme
+constexpr SDL_Color kBackgroundColor{55, 43, 77, 255};
 constexpr SDL_Color kPauseOverlayColor{0, 0, 0, 160};
 }
 
@@ -52,6 +53,30 @@ void RenderSystem::render(const std::vector<Entity>& entities, bool paused)
         {
             SDL_RenderTexture(renderer_, tex, &src, &dst);
         }
+        else
+        {
+            // Fallback: draw colored rects if no texture is available
+            SDL_SetRenderDrawBlendMode(renderer_, SDL_BLENDMODE_BLEND);
+            if (e.isControllable())
+            {
+                SDL_SetRenderDrawColor(renderer_, 80, 220, 120, 255); // green
+            }
+            else if (e.isPlatform())
+            {
+                SDL_SetRenderDrawColor(renderer_, 160, 110, 80, 255); // brownish
+            }
+            else if (e.isEnemy())
+            {
+                SDL_SetRenderDrawColor(renderer_, 220, 60, 60, 255); // red
+            }
+            else
+            {
+                SDL_SetRenderDrawColor(renderer_, 240, 210, 40, 255); // yellow
+            }
+            SDL_RenderFillRect(renderer_, &dst);
+            SDL_SetRenderDrawColor(renderer_, 0, 0, 0, 255);
+            SDL_RenderRect(renderer_, &dst);
+        }
     }
 
     if (paused)
@@ -68,4 +93,3 @@ void RenderSystem::render(const std::vector<Entity>& entities, bool paused)
 
     SDL_RenderPresent(renderer_);
 }
-

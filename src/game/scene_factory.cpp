@@ -58,21 +58,42 @@ Dimensions textureDimensions(SDL_Texture* texture, float fallbackWidth, float fa
     }
     return {fallbackWidth, fallbackHeight};
 }
+// Headless-friendly probe: get image pixel size without a renderer
+static Dimensions imageDimensionsFromFile(const char* path, float fallbackWidth, float fallbackHeight)
+{
+    SDL_Surface* surface = IMG_Load(path);
+    if (!surface)
+    {
+        return {fallbackWidth, fallbackHeight};
+    }
+    float w = static_cast<float>(surface->w);
+    float h = static_cast<float>(surface->h);
+    SDL_DestroySurface(surface);
+    return {w, h};
+}
 
 void populateEnvironmentEntities(Simulation& simulation, const SceneAssets& assets, bool withBehavior)
 {
-    auto platformDims = textureDimensions(assets.platform,
-                                          static_cast<float>(kGameWindowWidth * 2.0f),
-                                          kPlatformHeightFallback);
+    auto platformDims = assets.platform
+                        ? textureDimensions(assets.platform,
+                                            static_cast<float>(kGameWindowWidth * 2.0f),
+                                            kPlatformHeightFallback)
+                        : imageDimensionsFromFile("media/wilderkin_platform_basicground_idle.png",
+                                                  static_cast<float>(kGameWindowWidth * 2.0f),
+                                                  kPlatformHeightFallback);
     Entity platform("Platform", -20.0f,
                     static_cast<float>(kGameWindowHeight) - 0.20f * platformDims.height,
                     platformDims.width, platformDims.height, assets.platform,
                     1, 1, 0, false, false, true, [](Entity&){});
     simulation.addEntity(platform);
 
-    auto droneDimsTexture = textureDimensions(assets.drone,
-                                              kDroneWidthFallback * 8.0f,
-                                              kDroneHeightFallback * 8.0f);
+    auto droneDimsTexture = assets.drone
+                            ? textureDimensions(assets.drone,
+                                               kDroneWidthFallback * 8.0f,
+                                               kDroneHeightFallback * 8.0f)
+                            : imageDimensionsFromFile("media/cyberpunk_enemy_drone_move.png",
+                                                      kDroneWidthFallback * 8.0f,
+                                                      kDroneHeightFallback * 8.0f);
     float droneFrameWidth = droneDimsTexture.width / 8.0f;
     float droneFrameHeight = droneDimsTexture.height / 8.0f;
     Entity drone("Drone", 30.0f, 450.0f, droneFrameWidth, droneFrameHeight,
@@ -87,10 +108,14 @@ void populateEnvironmentEntities(Simulation& simulation, const SceneAssets& asse
     }
     simulation.addEntity(drone);
 
-    auto movingDims = textureDimensions(assets.movingPlatform,
-                                        kMovingPlatformWidthFallback,
-                                        kMovingPlatformHeightFallback);
-    Entity movingPlatform("movingPlatform", 10.0f, 550.0f, movingDims.width, movingDims.height,
+    auto movingDims = assets.movingPlatform
+                       ? textureDimensions(assets.movingPlatform,
+                                          kMovingPlatformWidthFallback,
+                                          kMovingPlatformHeightFallback)
+                       : imageDimensionsFromFile("media/wilderkin_platform_basicground_idle.png",
+                                                 kMovingPlatformWidthFallback,
+                                                 kMovingPlatformHeightFallback);
+    Entity movingPlatform("movingPlatform", 10.0f, 250.0f, movingDims.width, movingDims.height,
                           0, 0, 0, 0, true, false, false, true, true, assets.movingPlatform,
                           1, 0, 0, 0.075f, false, [](Entity&){});
     if (withBehavior)
@@ -102,26 +127,34 @@ void populateEnvironmentEntities(Simulation& simulation, const SceneAssets& asse
     }
     simulation.addEntity(movingPlatform);
 
-    auto movingDims1 = textureDimensions(assets.movingPlatform1,
-                                         kMovingPlatformWidthFallback,
-                                         kMovingPlatformHeightFallback);
-    Entity movingPlatform1("movingPlatform1", static_cast<float>(kGameWindowWidth - 10), 375.0f,
+    auto movingDims1 = assets.movingPlatform1
+                        ? textureDimensions(assets.movingPlatform1,
+                                           kMovingPlatformWidthFallback,
+                                           kMovingPlatformHeightFallback)
+                        : imageDimensionsFromFile("media/wilderkin_platform_basicground_idle.png",
+                                                  kMovingPlatformWidthFallback,
+                                                  kMovingPlatformHeightFallback);
+    Entity movingPlatform1("movingPlatform1", static_cast<float>(kGameWindowWidth)/3.0, 375.0f,
                            movingDims1.width, movingDims1.height,
                            0, 0, 0, 0, true, false, false, true, true, assets.movingPlatform1,
                            1, 0, 0, 0.075f, false, [](Entity&){});
     if (withBehavior)
     {
         movingPlatform1.setPathVectors({
-            {-25.0f, 0.0f, 2000},
-            {25.0f, 0.0f, 2000},
+            {25.0f, 0.0f, 1000},
+            {-25.0f, 0.0f, 1000},
         });
     }
     simulation.addEntity(movingPlatform1);
 
-    auto movingDims2 = textureDimensions(assets.movingPlatform2,
-                                         kMovingPlatformWidthFallback,
-                                         kMovingPlatformHeightFallback);
-    Entity movingPlatform2("movingPlatform2", static_cast<float>(kGameWindowWidth - 10), 700.0f,
+    auto movingDims2 = assets.movingPlatform2
+                        ? textureDimensions(assets.movingPlatform2,
+                                           kMovingPlatformWidthFallback,
+                                           kMovingPlatformHeightFallback)
+                        : imageDimensionsFromFile("media/wilderkin_platform_basicground_idle.png",
+                                                  kMovingPlatformWidthFallback,
+                                                  kMovingPlatformHeightFallback);
+    Entity movingPlatform2("movingPlatform2", static_cast<float>(kGameWindowWidth - 10), 550.0f,
                            movingDims2.width, movingDims2.height,
                            0, 0, 0, 0, true, false, false, true, true, assets.movingPlatform2,
                            1, 0, 0, 0.075f, false, [](Entity&){});
@@ -137,9 +170,13 @@ void populateEnvironmentEntities(Simulation& simulation, const SceneAssets& asse
 
 Entity* createPlayerEntity(Simulation& simulation, const SceneAssets& assets)
 {
-    auto playerDimsTexture = textureDimensions(assets.player,
-                                              kPlayerWidthFallback * 4.0f,
-                                              kPlayerHeightFallback);
+    auto playerDimsTexture = assets.player
+                              ? textureDimensions(assets.player,
+                                                 kPlayerWidthFallback * 4.0f,
+                                                 kPlayerHeightFallback)
+                              : imageDimensionsFromFile("media/darkworld_character_cainhurst_right.png",
+                                                        kPlayerWidthFallback * 4.0f,
+                                                        kPlayerHeightFallback);
     float playerFrameWidth = playerDimsTexture.width / 4.0f;
     float playerFrameHeight = playerDimsTexture.height;
     Entity player("Player",
@@ -175,13 +212,31 @@ void populateServerEnvironment(Simulation& simulation)
 
 Entity* spawnServerPlayer(Simulation& simulation, PlayerId preferred)
 {
-    SceneAssets serverAssets;
-    Entity* player = createPlayerEntity(simulation, serverAssets);
-    if (player)
+    // Headless server: probe player sprite size from file (no renderer)
+    Dimensions dims = imageDimensionsFromFile("media/darkworld_character_cainhurst_right.png",
+                                              kPlayerWidthFallback * 4.0f,
+                                              kPlayerHeightFallback);
+    const float frameW = dims.width / 4.0f;
+    const float frameH = dims.height;
+    std::string name = "Player_" + std::to_string(preferred.value == 0 ? 0 : preferred.value);
+
+    Entity player(name,
+                  static_cast<float>(2 * kGameWindowWidth / 3),
+                  static_cast<float>(kGameWindowHeight / 3),
+                  frameW, frameH,
+                  0, 0, 0, 0, /* movable */ true, /* controllable */ true,
+                  /* enemy */ false, /* platform */ false, /* collidable */ true,
+                  /* texture */ nullptr,
+                  /* frames */ 4, /* rows */ 1, /* animDelay */ 20,
+                  /* scale */ 1.5f, /* affectedByGravity */ true,
+                  [](Entity&){});
+
+    Entity* added = simulation.addEntity(player);
+    if (added)
     {
-        simulation.registerPlayer(player, preferred);
+        simulation.registerPlayer(added, preferred);
     }
-    return player;
+    return added;
 }
 
 Entity* spawnClientRemotePlayer(Simulation& simulation, SDL_Renderer* renderer, PlayerId id)
