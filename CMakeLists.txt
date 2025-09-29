@@ -26,9 +26,12 @@ add_library(simcore
   ./src/network/server_network.cpp
   ./src/network/zmq_context.cpp
   ./src/network/client_network.cpp
+  ./src/network/peer_network.cpp
 )
 
 target_link_libraries(simcore PRIVATE SDL3_image::SDL3_image SDL3::SDL3)
+find_package(Threads REQUIRED)
+target_link_libraries(simcore PRIVATE Threads::Threads)
 
 add_executable(main
   ./src/main.cpp

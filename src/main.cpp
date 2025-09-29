@@ -11,7 +11,7 @@ const int gameWindowHeight = 800;
 // float globalScale = 1.0f;
 const static char* gameWindowTitle = "Feeling Loopy";
 Engine engine;
-int main(int, char**) {
+int main(int argc, char** argv) {
     if (!engine.init(gameWindowTitle, gameWindowWidth, gameWindowHeight)) {
         return 1;
     }
@@ -22,6 +22,39 @@ int main(int, char**) {
         return 1;
     }
     engine.setClientNetwork(&network, playerId);
+
+    bool p2p = false;
+    std::string pubBind;
+    std::vector<std::string> peers;
+    for (int i = 1; i < argc; ++i)
+    {
+        std::string arg = argv[i];
+        if (arg == "--p2p") p2p = true;
+        else if (arg == "--pub" && i + 1 < argc) { pubBind = argv[++i]; }
+        else if (arg == "--peers" && i + 1 < argc) {
+            std::string list = argv[++i];
+            size_t start = 0;
+            while (start < list.size()) {
+                size_t comma = list.find(',', start);
+                if (comma == std::string::npos) comma = list.size();
+                peers.emplace_back(list.substr(start, comma - start));
+                start = comma + 1;
+            }
+        }
+    }
+
+    if (p2p)
+    {
+        if (pubBind.empty()) pubBind = "tcp://*:6000";
+        engine.enableP2P(pubBind, peers);
+
+        // Notify server to stop broadcasting player states when using hybrid P2P
+        PlayerCommand p2pNotify{};
+        p2pNotify.type = CommandType::PreferP2P;
+        p2pNotify.frame = 0;
+        p2pNotify.playerId = playerId;
+        (void)network.sendCommand(p2pNotify);
+    }
 
     if (Entity* player = scene::populateClientScene(engine.simulation(), engine.getRenderer()))
     {

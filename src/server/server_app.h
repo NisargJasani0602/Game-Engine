@@ -25,6 +25,9 @@ public:
 
     Simulation& simulation();
 
+    // Control whether snapshots broadcast include player states
+    void setBroadcastPlayers(bool enabled) { broadcastPlayers_ = enabled; }
+
 private:
     Simulation simulation_;
     std::atomic<bool> running_;
@@ -35,6 +38,8 @@ private:
     double accumulator_;
     double fixedStep_;
     net::ServerNetwork network_;
+
+    bool broadcastPlayers_ = true;
 };
 
 } // namespace server

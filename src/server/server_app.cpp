@@ -58,6 +58,11 @@ void ServerApp::tick()
         {
             scene::spawnServerPlayer(simulation_, command.playerId);
         }
+        else if (command.type == CommandType::PreferP2P)
+        {
+            // In hybrid P2P mode, disable broadcasting player states from the server.
+            broadcastPlayers_ = false;
+        }
         else
         {
             simulation_.commandQueue().push(command);
@@ -69,7 +74,12 @@ void ServerApp::tick()
         accumulator_ -= currentStep;
         ++frame_;
         simulation_.update(currentStep, frame_, false);
-        network_.broadcastSnapshot(simulation_.snapshot(frame_));
+        SimulationSnapshot snap = simulation_.snapshot(frame_);
+        if (!broadcastPlayers_)
+        {
+            snap.players.clear();
+        }
+        network_.broadcastSnapshot(snap);
     }
 
     if (accumulator_ < currentStep)

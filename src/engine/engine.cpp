@@ -42,6 +42,13 @@ void Engine::setLocalPlayer(Entity* entity, PlayerId playerId)
     simulation_.setLocalPlayerId(localPlayerId_);
 }
 
+void Engine::enableP2P(const std::string& publishBindEndpoint, const std::vector<std::string>& peerSubscribeEndpoints)
+{
+    p2pEnabled_ = true;
+    p2pPublishBind_ = publishBindEndpoint;
+    p2pPeerEndpoints_ = peerSubscribeEndpoints;
+}
+
 Engine::~Engine()
 {
     cleanup();
@@ -112,11 +119,9 @@ void Engine::run()
             {
                 scaler_.onMouseWheel(event, window_);
             }
-            // Forward discrete events (mouse, keydown) to input module
             input_handler::handleEvent(event);
         }
 
-        // Detect input snapshot even if we don't advance the simulation this iteration
         input::detect();
         input_handler::handleInput();
 
@@ -128,7 +133,7 @@ void Engine::run()
             {
                 lastSnapshotFrame = snapshot.frame;
                 haveSnapshot = true;
-                simulation_.applySnapshot(snapshot, true);
+                simulation_.applySnapshot(snapshot, !p2pEnabled_ /* includePlayers when not P2P */);
             }
         }
 
@@ -144,7 +149,6 @@ void Engine::run()
             simulation_.update(fixedStep, frame, input_handler::isPaused());
         }
 
-        // Local-authority (no server): feed input to simulation once per sim step
         if (simulation_.mode() == Simulation::Mode::Authority)
         {
             PlayerCommand localCmd = clientApp_.captureCommand(frame + 1);
@@ -153,24 +157,63 @@ void Engine::run()
             simulation_.commandQueue().push(localCmd);
         }
 
-        // Networked mode: send commands at a steady heartbeat (fixedStep), even with no key presses.
         static double commandAccumulator = 0.0;
-        // Use real time for network heartbeat so client time scaling
-        // does not desync command rate from the server.
         commandAccumulator += realDelta;
-        while (clientNetwork_ && commandAccumulator >= fixedStep)
+        while (commandAccumulator >= fixedStep)
         {
             commandAccumulator -= fixedStep;
-            PlayerCommand netCmd = clientApp_.captureCommand(lastCommandFrameSent + 1);
-            netCmd.type = CommandType::Input;
-            netCmd.playerId = localPlayerId_;
-            if (clientNetwork_->sendCommand(netCmd))
+            if (p2pEnabled_)
             {
-                lastCommandFrameSent = netCmd.frame;
+                Entity* ent = simulation_.entityForPlayer(localPlayerId_);
+                if (ent)
+                {
+                    PlayerState ps;
+                    ps.frame = frame + 1;
+                    ps.playerId = localPlayerId_;
+                    ps.x = ent->getX();
+                    ps.y = ent->getY();
+                    ps.vx = ent->getVelocityX();
+                    ps.vy = ent->getVelocityY();
+                    ps.jumping = ent->isJumping();
+
+                    if (!p2pPublishBind_.empty())
+                    {
+                        static bool p2pStarted = false;
+                        if (!p2pStarted)
+                        {
+                            peerNetwork_.start(p2pPublishBind_, p2pPeerEndpoints_);
+                            p2pStarted = true;
+                        }
+                    }
+                    peerNetwork_.publish(ps);
+                }
             }
-            else
+            else if (clientNetwork_)
             {
-                SDL_Log("Failed to send command for player %u", netCmd.playerId.value);
+                PlayerCommand netCmd = clientApp_.captureCommand(lastCommandFrameSent + 1);
+                netCmd.type = CommandType::Input;
+                netCmd.playerId = localPlayerId_;
+                if (clientNetwork_->sendCommand(netCmd))
+                {
+                    lastCommandFrameSent = netCmd.frame;
+                }
+                else
+                {
+                    SDL_Log("Failed to send command for player %u", netCmd.playerId.value);
+                }
+            }
+        }
+
+        if (p2pEnabled_)
+        {
+            PlayerState incoming;
+            while (peerNetwork_.poll(incoming))
+            {
+                if (incoming.playerId.value == localPlayerId_.value) continue;
+                SimulationSnapshot peerSnap;
+                peerSnap.frame = incoming.frame;
+                peerSnap.players.push_back(incoming);
+                simulation_.applySnapshot(peerSnap, true);
             }
         }
 

@@ -9,7 +9,8 @@
 enum class CommandType : std::uint32_t
 {
     Register = 0,
-    Input = 1
+    Input = 1,
+    PreferP2P = 2 // Client indicates hybrid P2P; server should not broadcast player states
 };
 
 struct PlayerId

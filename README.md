@@ -1,194 +1,121 @@
-# Feeling Loopy 🔂
+# Feeling Loopy
 
-Welcome to your first dive into engine programming using **SDL3** and **C++**! In this class assignment, you'll build a small application that opens an SDL window and animates a sprite sheet, frame by frame, looped indefinitely.
+A lightweight SDL3/C++ playground that has grown into a tiny networked platformer sandbox. The project demonstrates:
 
-##  Objectives
+- a custom 2D engine (simulation, collision, animation, input)
+- a server authoritative mode (server drives automoving entities, clients drive their own players)
+- an optional hybrid peer-to-peer mode where clients exchange player state directly while the server continues to broadcast the environment
 
-By the end of this assignment, you'll be able to:
+---
 
-- Open and manage an SDL window
-- Implement and use SDL renderers
-- Build a game-style animation loop
-- Load and animate a sprite sheet
-
-##  Setup Instructions
-
-Follow these steps to clone, build, and run the project on your machine:
-
-### 1. Clone the repository
+## Build
 
 ```bash
-git clone https://github.com/AlexanderCard/CSC481-581-M1.git
-```
-
-----------
-
-### 2. Install SDL3
-
-> SDL3 is the latest major release. You’ll need both SDL3 and optionally `SDL3_image` if the sprite sheet is in PNG format.
-
-#### On **macOS** (with Homebrew):
-
-```bash
-brew install sdl3
-
-```
-
-#### On **Ubuntu/Debian**:
-
-```bash
-sudo apt install libsdl3-dev
-
-```
-
-#### On **Arch Linux**:
-
-```bash
-sudo pacman -S sdl3
-
-```
-
-#### On **Windows**:
-
-Use [MSYS2](https://www.msys2.org/) or [vcpkg](https://vcpkg.io/) for easiest installation.
-
-```bash
-pacman -S mingw-w64-x86_64-gcc mingw-w64-x86_64-SDL3
-
-```
-
-Then launch the MinGW64 shell and continue.
-
-----------
-
-### 3. Build the project
-
-```bash
-mkdir build && cd build
+mkdir -p build
+cd build
 cmake ..
-make
-
+make -j
 ```
 
-> Ensure `SDL3_DIR` is correctly set if CMake cannot find SDL.
+Requirements:
 
-----------
+- C++17 compiler
+- SDL3 + SDL3_image (vendored in the repo)
+- ZeroMQ + cppzmq (pkg-config is used to locate them)
 
-### 4. Fill out the code
+---
 
-----------
+## Running
 
-### 5. Run the animation
+### 1. Start the server (automoving authority)
 
 ```bash
-./main
-
+./build/server_app
 ```
 
-You should see a ran successfully in the console.
+The server owns the environment (moving platforms, spikes, etc.) and periodically broadcasts snapshots. When a P2P client connects it will automatically switch to environment-only snapshots (no player state).
 
-----------
+### 2. Start a client (default server-relay mode)
 
-## Core Concepts
-
-### What is SDL?
-
-[Simple DirectMedia Layer (SDL)](https://www.libsdl.org/) is a cross-platform library that provides low-level access to audio, keyboard, mouse, and graphics hardware.
-
-----------
-
-### 🪟 SDL Window & Renderer
-
--   **[Window](https://wiki.libsdl.org/SDL3/SDL_CreateWindow)**: Created with `SDL_CreateWindow`, it’s your application’s display surface.
-    
--   **[Renderer](https://wiki.libsdl.org/SDL3/SDL_CreateRenderer)**: Created with `SDL_CreateRenderer`, it's what we draw with; it also clears the screen, draws sprites, and updates the display.
-    
-
-```cpp
-SDL_Window* window = SDL_CreateWindow("Feeling Loopy",640, 480, 0);
-SDL_Renderer* renderer = SDL_CreateRenderer(window, NULL, 0);
-
+```bash
+./build/main
 ```
 
-----------
+- The client connects to `tcp://localhost:5555` (commands) and `tcp://localhost:5556` (snapshots).
+- Player state is relayed through the server in this mode.
 
-###  What is a Sprite Sheet?
+### 3. Hybrid P2P mode
 
-A **sprite sheet** is a single image containing multiple frames of an animation, when rendered in sequence, these frames create an animation.
+Clients can exchange player state directly while still receiving environment snapshots from the server. Pass `--p2p`, a publish endpoint, and a comma-separated list of peer endpoints.
 
-A simple analogy is that of a flip book animation, containing multiple images that we flip through(or in our case swap through).
+Example (two peers on the same machine):
 
-Example:
+```bash
+# Terminal A
+./build/main --p2p --pub tcp://localhost:6001 --peers tcp://localhost:6002
 
-```
-+---------+---------+---------+---------+
-| Frame 1 | Frame 2 | Frame 3 | Frame 4 |
-+---------+---------+---------+---------+
-```
-
-Each frame has the same dimensions. You’ll display one frame at a time by changing the which part of the image is drawn onto the screen.
-
-Combining the small images in one big image improves game performance, reduces memory usage, and speeds up loading time
-
-----------
-
-## Animation Loop
-
-Your game loop will look like this:
-
-```cpp
-bool running = true;
-while (running) {
-	if(Event == userQuits){
-		break;
-	}
-    // Update frame
-
-    // Draw current frame
-}
-
+# Terminal B
+./build/main --p2p --pub tcp://localhost:6002 --peers tcp://localhost:6001
 ```
 
--   You use the number of iterations to pick the correct animation frame
-    
--   When the last frame is reached, `%` loops back to the first
-    
+- Each client binds the address listed in `--pub` (PUB socket for its `PlayerState`).
+- The list provided to `--peers` is subscribed to (SUB socket). Add as many peers as you need:
 
-----------
+  ```bash
+  ./build/main --p2p \
+      --pub tcp://localhost:6003 \
+      --peers tcp://localhost:6001,tcp://localhost:6002
+  ```
 
-## Assignment Requirements
+- On the first P2P connection the client sends a `PreferP2P` command to the server, which disables player-state broadcasting. The server keeps publishing automoving/environment snapshots so everyone stays in sync.
 
-Your task is to modify the code to:
+### 4. Environment-only mode (manual override)
 
-✅ Open an SDL3 window  
-✅ Enter an update loop  
-✅ Display a sprite sheet and animate it  
-✅ Advance animation every `N` frames or `M` milliseconds  
-✅ Loop back to the beginning after the last frame  
-✅ Terminate cleanly when the window is closed
+If you want the server to omit players even for non-P2P clients:
 
-> Bonus: Try adding keyboard input to speed up or slow down the animation.
+```bash
+./build/server_app --env-only
+```
 
-----------
+---
 
-## 📎 Helpful Resources
+## Command-line options summary
 
--   [SDL3 Docs (official)](https://wiki.libsdl.org/SDL3/FrontPage)
-    
--   [SDL3 Image Docs](https://wiki.libsdl.org/SDL3_image/CategoryAPI)
-    
--   [Mike Shah SDL3 installation tutorial](https://www.youtube.com/watch?v=kyD5H6w1x-o&list=PLvv0ScY6vfd-RZSmGbLkZvkgec6lJ0BfX)
-    
+Client (`main`):
 
-----------
+| Option | Description |
+| ------ | ----------- |
+| `--p2p` | Enables hybrid P2P player exchange. |
+| `--pub <endpoint>` | PUB bind address for this client (default: `tcp://*:6000`). |
+| `--peers <list>` | Comma-separated SUB endpoints for other peers. |
 
-## Final Output 
-<img src="https://github.com/ATHARVA47/CSC481-581_Intro_to_SDL/blob/master/media/loopy.gif" width="auto" height="256" />
+Server (`server_app`):
 
-----------
+| Option | Description |
+| ------ | ----------- |
+| `--env-only`, `--no-player-updates` | Force snapshots to include environment only. This is set automatically when a client sends `PreferP2P`, but the flag is useful for manual testing. |
 
-## Final Notes
+---
 
-Keep your code modular and clean. Add comments where necessary. This assignment is your intro to SDL3, understand it well, and the rest of the assignments will make a lot more sense!
+## Repository layout (high level)
 
-----------
+```
+src/
+  engine/      – simulation, physics, collision, rendering, input glue
+  game/        – scene setup (legacy layout pulled in from old_main.cpp)
+  network/     – ZMQ client/server plumbing + peer network for P2P
+  server/      – dedicated server executable
+  client/      – thin helper for capturing input into commands
+vendored/      – SDL3 + SDL3_image
+media/         – textures used by the demo scene
+```
+
+---
+
+## Notes & next steps
+
+- To join over a network, replace `localhost` in `--pub`/`--peers` with reachable IPs (e.g. `tcp://192.168.1.40:6001`).
+- Clients that run without `--p2p` while the server is in environment-only mode will not receive remote player updates. Make sure every participant agrees on the mode.
+- Roster discovery is currently static (CLI). If you want the server to hand out peer endpoints dynamically, extend `ServerNetwork` to reply with a list of registered peers.
+
+Enjoy experimenting!
