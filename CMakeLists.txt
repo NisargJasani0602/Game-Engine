@@ -58,6 +58,13 @@ target_include_directories(server_app PRIVATE ${ZMQ_INCLUDE_DIRS} ${CPPZMQ_INCLU
 target_link_directories(server_app PRIVATE ${ZMQ_LIBRARY_DIRS})
 target_link_libraries(server_app PRIVATE ${ZMQ_LIBRARIES})
 
+add_executable(discovery_server
+  ./src/discovery/main.cpp
+)
+target_include_directories(discovery_server PRIVATE ${ZMQ_INCLUDE_DIRS} ${CPPZMQ_INCLUDE_DIRS})
+target_link_directories(discovery_server PRIVATE ${ZMQ_LIBRARY_DIRS})
+target_link_libraries(discovery_server PRIVATE ${ZMQ_LIBRARIES})
+
 
 add_executable(client_app
   ./src/client/main.cpp

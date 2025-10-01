@@ -26,6 +26,9 @@ public:
     // Publish our current PlayerState to peers
     bool publish(const PlayerState& state);
 
+    // Get the actual endpoint the PUB socket is bound to
+    std::string getPublishEndpoint() const;
+
     // Non-blocking pop of the next received PlayerState (from any peer)
     bool poll(PlayerState& out);
 

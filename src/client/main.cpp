@@ -5,11 +5,25 @@
 #include "../network/client_network.h"
 
 #include <iostream>
+#include <string>
+#include <vector>
+#include <map>
 
 int main(int argc, char** argv)
 {
-    (void)argc;
-    (void)argv;
+    bool p2p_mode = false;
+    for (int i = 1; i < argc; ++i) {
+        if (std::string(argv[i]) == "--p2p") {
+            p2p_mode = true;
+            break;
+        }
+    }
+
+    if (p2p_mode) {
+        std::cout << "Client starting in P2P mode." << std::endl;
+    } else {
+        std::cout << "Client starting in Client-Server mode." << std::endl;
+    }
 
     Engine engine;
     if (!engine.init("Client", 1200, 800))
@@ -19,13 +33,47 @@ int main(int argc, char** argv)
     }
 
     net::ClientNetwork network;
-    PlayerId playerId = network.connect("tcp://localhost:5555", "tcp://localhost:5556");
+
+    std::string gameServerCmdAddr, gameServerSnapAddr;
+    std::map<int, std::string> roster;
+    std::string p2p_publish_addr = "";
+
+    if (p2p_mode) {
+        // In P2P mode, we must first bind our publish socket to get the real port from the OS
+        // before we can register it with the discovery server.
+        net::PeerNetwork temp_p2p_network;
+        if (temp_p2p_network.start("tcp://*:0", {})) {
+            p2p_publish_addr = temp_p2p_network.getPublishEndpoint();
+            std::cout << "[P2P] Bound to ephemeral port: " << p2p_publish_addr << std::endl;
+        }
+        // We will restart the peer network properly inside the engine later.
+        temp_p2p_network.stop();
+    }
+
+    if (!network.discoverAndRegister("tcp://localhost:5550", p2p_mode ? p2p_publish_addr : "none", gameServerCmdAddr, gameServerSnapAddr, roster)) {
+        std::cerr << "Failed to connect to discovery server." << std::endl;
+        return 1;
+    }
+
+    PlayerId playerId = network.connect(gameServerCmdAddr, gameServerSnapAddr);
     if (playerId.value == 0)
     {
         std::cerr << "Failed to register with server" << std::endl;
         return 1;
     }
     engine.setClientNetwork(&network, playerId);
+
+    if (p2p_mode) {
+        std::vector<std::string> peer_endpoints;
+        for (const auto& [id, addr] : roster) {
+            // Find our own address in the roster using the ID from the discovery server
+            if (id != network.discoveryId() && addr != "none") {
+                peer_endpoints.push_back(addr);
+            }
+        }
+        // Use the actual address we bound to earlier
+        engine.enableP2P(p2p_publish_addr, peer_endpoints);
+    }
 
     if (Entity* player = scene::populateClientScene(engine.simulation(), engine.getRenderer()))
     {

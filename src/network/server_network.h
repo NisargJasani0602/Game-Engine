@@ -1,8 +1,9 @@
 #pragma once
 
+#include <atomic>
 #include <mutex>
 #include <thread>
-#include <atomic>
+#include <vector>
 
 #include "zmq_context.h"
 #include "../engine/net_types.h"
@@ -25,13 +26,15 @@ public:
     bool pollCommand(PlayerCommand& outCommand);
 
 private:
-    void commandThreadFn();
+    void handshakeThreadFn();
+    void clientHandlerThreadFn(PlayerId playerId);
 
     ZmqContext context_;
-    zmq::socket_t commandSocket_;
+    zmq::socket_t handshakeSocket_;
     zmq::socket_t snapshotSocket_;
 
-    std::thread commandThread_;
+    std::thread handshakeThread_;
+    std::vector<std::thread> clientHandlerThreads_;
     std::atomic<bool> running_;
     std::atomic<std::uint32_t> nextPlayerId_{1};
 

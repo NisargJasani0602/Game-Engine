@@ -8,7 +8,7 @@ namespace net
 {
 
 ServerNetwork::ServerNetwork()
-    : commandSocket_(context_.context(), zmq::socket_type::rep)
+    : handshakeSocket_(context_.context(), zmq::socket_type::rep)
     , snapshotSocket_(context_.context(), zmq::socket_type::pub)
     , running_(false)
 {
@@ -22,11 +22,11 @@ ServerNetwork::~ServerNetwork()
 void ServerNetwork::start(const std::string& commandEndpoint, const std::string& snapshotEndpoint)
 {
     running_ = true;
-    commandSocket_.bind(commandEndpoint);
-    commandSocket_.set(zmq::sockopt::rcvtimeo, 10);
+    handshakeSocket_.bind(commandEndpoint);
+    handshakeSocket_.set(zmq::sockopt::rcvtimeo, 100); // Longer timeout for handshake
     snapshotSocket_.bind(snapshotEndpoint);
 
-    commandThread_ = std::thread([this]() { commandThreadFn(); });
+    handshakeThread_ = std::thread([this]() { handshakeThreadFn(); });
 }
 
 void ServerNetwork::stop()
@@ -38,18 +38,22 @@ void ServerNetwork::stop()
 
     running_ = false;
 
-    if (commandSocket_.handle())
+    if (handshakeSocket_.handle())
     {
-        commandSocket_.close();
+        handshakeSocket_.close();
     }
     if (snapshotSocket_.handle())
     {
         snapshotSocket_.close();
     }
 
-    if (commandThread_.joinable())
+    if (handshakeThread_.joinable())
     {
-        commandThread_.join();
+        handshakeThread_.join();
+    }
+    for (auto& t : clientHandlerThreads_) {
+        if (t.joinable())
+            t.join();
     }
 }
 
@@ -93,59 +97,104 @@ bool ServerNetwork::pollCommand(PlayerCommand& outCommand)
     return incomingCommands_.pop(outCommand);
 }
 
-void ServerNetwork::commandThreadFn()
+void ServerNetwork::handshakeThreadFn()
 {
     while (running_)
     {
         zmq::message_t request;
         try
         {
-            if (!commandSocket_.recv(request, zmq::recv_flags::none))
+            if (!handshakeSocket_.recv(request, zmq::recv_flags::none))
             {
                 continue;
             }
         }
         catch (const zmq::error_t& e)
         {
-            std::cerr << "ZMQ command recv error: " << e.what() << std::endl;
-            running_ = false;
+            if (e.num() != ETERM) {
+                std::cerr << "ZMQ handshake recv error: " << e.what() << std::endl;
+            }
             return;
         }
 
         PlayerCommand command{};
-        if (request.size() == sizeof(PlayerCommand))
+        if (request.size() == sizeof(PlayerCommand) &&
+            (std::memcpy(&command, request.data(), sizeof(PlayerCommand)), command.type == CommandType::Register))
         {
-            std::memcpy(&command, request.data(), sizeof(PlayerCommand));
-            if (command.type == CommandType::Register)
-            {
-                if (command.playerId.value == 0)
-                {
-                    command.playerId.value = nextPlayerId_.fetch_add(1);
-                }
-            }
+            // This is a new client joining. Assign an ID.
+            command.playerId.value = nextPlayerId_.fetch_add(1);
             incomingCommands_.push(command);
-        }
 
-        SimulationSnapshot snapshotCopy;
+            // Create a dedicated handler thread for this client
+            clientHandlerThreads_.emplace_back(&ServerNetwork::clientHandlerThreadFn, this, command.playerId);
+
+            // The reply to the initial REGISTER is now just the PlayerId.
+            // The new port will be sent by the dedicated handler.
+            CommandReply replyPayload{};
+            replyPayload.playerId = command.playerId;
+            zmq::message_t reply(sizeof(CommandReply));
+            std::memcpy(reply.data(), &replyPayload, sizeof(CommandReply));
+            handshakeSocket_.send(reply, zmq::send_flags::none);
+        }
+        else
         {
-            std::lock_guard<std::mutex> lock(snapshotMutex_);
-            snapshotCopy = latestSnapshot_;
+            // Malformed request or not a register command
+            CommandReply errorReply{}; // playerId will be 0
+            zmq::message_t reply(sizeof(CommandReply));
+            std::memcpy(reply.data(), &errorReply, sizeof(CommandReply));
+            handshakeSocket_.send(reply, zmq::send_flags::none);
         }
+    }
+}
 
-        CommandReply replyPayload{};
-        replyPayload.acknowledgedFrame = snapshotCopy.frame;
-        replyPayload.playerId = command.playerId;
+void ServerNetwork::clientHandlerThreadFn(PlayerId playerId)
+{
+    // Each thread gets its own socket, owned by this function's stack.
+    zmq::socket_t socket(context_.context(), zmq::socket_type::rep);
 
-        zmq::message_t reply(sizeof(CommandReply));
-        std::memcpy(reply.data(), &replyPayload, sizeof(CommandReply));
+    // Bind to an ephemeral port
+    std::string endpoint = "tcp://*:0";
+    socket.bind(endpoint);
+    std::string dedicatedEndpoint = socket.get(zmq::sockopt::last_endpoint);
+    std::cout << "Server: Client " << playerId.value << " handler thread started on " << dedicatedEndpoint << std::endl;
+
+    // The client will connect to this new socket and expect the endpoint address as a confirmation.
+    // We must wait for the client's first message on this new socket before we can reply.
+    zmq::message_t first_msg;
+    if (!socket.recv(first_msg, zmq::recv_flags::none)) {
+        return; // Client failed to connect
+    }
+
+    socket.send(zmq::buffer(dedicatedEndpoint)); // Send confirmation
+
+    // Now, enter the main command loop for this client
+    while (running_) {
+        zmq::message_t request;
         try
         {
-            commandSocket_.send(reply, zmq::send_flags::none);
+            if (!socket.recv(request, zmq::recv_flags::none)) {
+                continue;
+            }
         }
         catch (const zmq::error_t& e)
         {
-            std::cerr << "ZMQ command send error: " << e.what() << std::endl;
+            if (e.num() != ETERM) {
+                std::cerr << "ZMQ client " << playerId.value << " handler recv error: " << e.what() << std::endl;
+            }
+            return;
         }
+
+        PlayerCommand command{};
+        if (request.size() == sizeof(PlayerCommand)) {
+            std::memcpy(&command, request.data(), sizeof(PlayerCommand));
+            command.playerId = playerId; // Enforce the player ID for this thread
+            incomingCommands_.push(command);
+        }
+
+        // Acknowledge the command
+        CommandReply replyPayload{};
+        replyPayload.playerId = playerId;
+        socket.send(zmq::buffer(&replyPayload, sizeof(replyPayload)), zmq::send_flags::none);
     }
 }
 

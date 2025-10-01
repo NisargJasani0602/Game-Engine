@@ -23,7 +23,7 @@ bool PeerNetwork::start(const std::string& publishBindEndpoint, const std::vecto
     {
         pub_.bind(publishBindEndpoint);
         sub_.set(zmq::sockopt::subscribe, "");
-        sub_.set(zmq::sockopt::rcvtimeo, 10);
+        sub_.set(zmq::sockopt::rcvtimeo, 100); // Use a slightly longer timeout
         for (const auto& ep : peerSubscribeEndpoints)
         {
             if (!ep.empty())
@@ -47,6 +47,12 @@ void PeerNetwork::stop()
 {
     running_ = false;
 
+    // The thread must be joined before the sockets it uses are closed.
+    if (recvThread_.joinable())
+    {
+        recvThread_.join();
+    }
+
     if (sub_.handle())
     {
         try { sub_.close(); } catch (...) {}
@@ -54,10 +60,6 @@ void PeerNetwork::stop()
     if (pub_.handle())
     {
         try { pub_.close(); } catch (...) {}
-    }
-    if (recvThread_.joinable())
-    {
-        recvThread_.join();
     }
 }
 
@@ -75,6 +77,11 @@ bool PeerNetwork::publish(const PlayerState& state)
         std::cerr << "PeerNetwork publish error: " << e.what() << std::endl;
         return false;
     }
+}
+
+std::string PeerNetwork::getPublishEndpoint() const
+{
+    return pub_.get(zmq::sockopt::last_endpoint);
 }
 
 bool PeerNetwork::poll(PlayerState& out)
@@ -119,4 +126,3 @@ void PeerNetwork::recvThreadFn()
 }
 
 } // namespace net
-

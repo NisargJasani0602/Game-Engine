@@ -181,7 +181,7 @@ Entity* createPlayerEntity(Simulation& simulation, const SceneAssets& assets)
     float playerFrameHeight = playerDimsTexture.height;
     Entity player("Player",
                   static_cast<float>(2 * kGameWindowWidth / 3),
-                  static_cast<float>(kGameWindowHeight / 3),
+                  - static_cast<float>(kGameWindowHeight / 3),
                   playerFrameWidth, playerFrameHeight,
                   0, 0, 0, 0, true, true, false, false, true, assets.player,
                   4, 1, 20, 1.5f, true, [](Entity&){});
