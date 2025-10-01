@@ -125,29 +125,30 @@ void ServerNetwork::handshakeThreadFn()
             command.playerId.value = nextPlayerId_.fetch_add(1);
             incomingCommands_.push(command);
 
-            // Create a dedicated handler thread for this client
-            clientHandlerThreads_.emplace_back(&ServerNetwork::clientHandlerThreadFn, this, command.playerId);
+            // Prepare to receive the new endpoint from the handler thread
+            std::promise<std::string> endpointPromise;
+            std::future<std::string> endpointFuture = endpointPromise.get_future();
 
-            // The reply to the initial REGISTER is now just the PlayerId.
-            // The new port will be sent by the dedicated handler.
-            CommandReply replyPayload{};
-            replyPayload.playerId = command.playerId;
-            zmq::message_t reply(sizeof(CommandReply));
-            std::memcpy(reply.data(), &replyPayload, sizeof(CommandReply));
-            handshakeSocket_.send(reply, zmq::send_flags::none);
+            // Create a dedicated handler thread for this client
+            clientHandlerThreads_.emplace_back(&ServerNetwork::clientHandlerThreadFn, this, command.playerId, std::move(endpointPromise));
+
+            // Wait for the handler thread to bind and report its endpoint
+            std::string dedicatedEndpoint = endpointFuture.get();
+
+            // Reply to the client with its ID and the new dedicated endpoint
+            std::string reply_str = "ID " + std::to_string(command.playerId.value) + " PORT " + dedicatedEndpoint;
+            handshakeSocket_.send(zmq::buffer(reply_str), zmq::send_flags::none);
         }
         else
         {
             // Malformed request or not a register command
-            CommandReply errorReply{}; // playerId will be 0
-            zmq::message_t reply(sizeof(CommandReply));
-            std::memcpy(reply.data(), &errorReply, sizeof(CommandReply));
-            handshakeSocket_.send(reply, zmq::send_flags::none);
+            std::string error_reply = "ERROR malformed_request";
+            handshakeSocket_.send(zmq::buffer(error_reply), zmq::send_flags::none);
         }
     }
 }
 
-void ServerNetwork::clientHandlerThreadFn(PlayerId playerId)
+void ServerNetwork::clientHandlerThreadFn(PlayerId playerId, std::promise<std::string> endpointPromise)
 {
     // Each thread gets its own socket, owned by this function's stack.
     zmq::socket_t socket(context_.context(), zmq::socket_type::rep);
@@ -156,16 +157,18 @@ void ServerNetwork::clientHandlerThreadFn(PlayerId playerId)
     std::string endpoint = "tcp://*:0";
     socket.bind(endpoint);
     std::string dedicatedEndpoint = socket.get(zmq::sockopt::last_endpoint);
+    
+    // Fulfill the promise to unblock the handshake thread
+    endpointPromise.set_value(dedicatedEndpoint);
+
     std::cout << "Server: Client " << playerId.value << " handler thread started on " << dedicatedEndpoint << std::endl;
 
-    // The client will connect to this new socket and expect the endpoint address as a confirmation.
-    // We must wait for the client's first message on this new socket before we can reply.
-    zmq::message_t first_msg;
-    if (!socket.recv(first_msg, zmq::recv_flags::none)) {
+    // Wait for the client's "hello" message on this new socket to confirm the connection
+    zmq::message_t hello_msg;
+    if (!socket.recv(hello_msg, zmq::recv_flags::none)) {
         return; // Client failed to connect
     }
-
-    socket.send(zmq::buffer(dedicatedEndpoint)); // Send confirmation
+    socket.send(zmq::buffer("OK"), zmq::send_flags::none); // Acknowledge the "hello"
 
     // Now, enter the main command loop for this client
     while (running_) {

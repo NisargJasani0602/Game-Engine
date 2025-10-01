@@ -3,6 +3,7 @@
 #include <atomic>
 #include <mutex>
 #include <thread>
+#include <future>
 #include <vector>
 
 #include "zmq_context.h"
@@ -27,7 +28,7 @@ public:
 
 private:
     void handshakeThreadFn();
-    void clientHandlerThreadFn(PlayerId playerId);
+    void clientHandlerThreadFn(PlayerId playerId, std::promise<std::string> endpointPromise);
 
     ZmqContext context_;
     zmq::socket_t handshakeSocket_;

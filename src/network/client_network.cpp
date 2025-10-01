@@ -119,8 +119,8 @@ PlayerId ClientNetwork::connect(const std::string& commandEndpoint, const std::s
     // === Part 1: Handshake with the main server port ===
     std::cout << "[Connect] Performing handshake with " << commandEndpoint << std::endl;
     commandSocket_.connect(commandEndpoint);
-    commandSocket_.set(zmq::sockopt::rcvtimeo, 50);
-    commandSocket_.set(zmq::sockopt::sndtimeo, 10);
+    commandSocket_.set(zmq::sockopt::rcvtimeo, 2000); // 2 second timeout for handshake
+    commandSocket_.set(zmq::sockopt::sndtimeo, 2000);
 
     snapshotSocket_ = zmq::socket_t(context_.context(), zmq::socket_type::sub);
     snapshotSocket_.connect(snapshotEndpoint);
@@ -144,54 +144,42 @@ PlayerId ClientNetwork::connect(const std::string& commandEndpoint, const std::s
         return {};
     }
 
-    // Receive PlayerId from the handshake server
+    // Receive PlayerId and dedicated port from the handshake server
     zmq::message_t reply;
-    if (!commandSocket_.recv(reply, zmq::recv_flags::none) || reply.size() != sizeof(CommandReply))
+    if (!commandSocket_.recv(reply, zmq::recv_flags::none))
     {
+        connected_ = false;
+        std::cerr << "[Connect] Did not receive handshake reply from server." << std::endl;
+        return {};
+    }
+
+    std::string reply_str = reply.to_string();
+    auto parts = split(reply_str, ' ');
+    if (parts.size() != 4 || parts[0] != "ID" || parts[2] != "PORT") {
+        std::cerr << "[Connect] Received malformed handshake reply: " << reply_str << std::endl;
         connected_ = false;
         return {};
     }
 
-    CommandReply commandReply{};
-    std::memcpy(&commandReply, reply.data(), sizeof(CommandReply));
-    playerId_ = commandReply.playerId;
-    if (playerId_.value == 0)
-    {
-        connected_ = false;
-        return {};
-    }
+    playerId_.value = std::stoi(parts[1]);
+    std::string dedicatedEndpoint = parts[3];
 
     std::cout << "[Connect] Handshake successful. Assigned PlayerID: " << playerId_.value << std::endl;
+    std::cout << "[Connect] Reconnecting to dedicated port: " << dedicatedEndpoint << std::endl;
 
     // === Part 2: Reconnect to the dedicated client port ===
     commandSocket_.disconnect(commandEndpoint);
-    
-    // The server's handler thread is now waiting for us to connect to the new port.
-    // We don't know the port yet, so we must receive it from the server.
-    // The server-side change was incorrect. The handshake port MUST reply with the new port.
-    // Let's assume for a moment the server sends the new port in the first reply.
-    // This requires a server-side change.
-    // The current server code is flawed. Let's fix the client to match the flawed server logic for now.
-    // The server sends the PlayerID, then the new thread sends the new endpoint.
-    // This means the client needs to connect to the new endpoint and get a confirmation.
-    // This is a complex dance. Let's simplify the server and client.
+    commandSocket_.connect(dedicatedEndpoint);
 
-    // The server's clientHandlerThreadFn sends the new endpoint as its first message.
-    // But the client can't receive it without connecting. This is a deadlock.
-    // The main handshake thread MUST provide the new port.
-
-    // Let's correct the client to match the server code I provided previously, which has a flaw.
-    // The server sends the PlayerID, then the new thread is created. The client is now in limbo.
-    // The client has to guess the new port or the server has to send it.
-    // The server code I wrote has a logic error. The client handler sends the new port, but the client
-    // doesn't know where to connect to receive it.
-
-    // The correct flow is: Client sends REG, Server spawns thread, gets new port, sends PlayerID+NewPort back.
-    // I will fix the client to do this, and then we must fix the server.
-
-    // For now, let's just assume the connection works and see. The error is on the server.
-    // The client code is trying to use a REQ socket after a REQ/REP cycle without a new connection.
-    // Let's just reconnect to the same endpoint for now to see if it fixes the send error.
+    // Send a "hello" message to the new endpoint to complete the handshake
+    if (!commandSocket_.send(zmq::buffer("HELLO"), zmq::send_flags::none)) {
+        std::cerr << "[Connect] Failed to send HELLO to dedicated port." << std::endl;
+        return {};
+    }
+    if (!commandSocket_.recv(reply, zmq::recv_flags::none)) {
+        std::cerr << "[Connect] Failed to receive OK from dedicated port." << std::endl;
+        return {};
+    }
 
     running_ = true;
     snapshotThread_ = std::thread([this]() { snapshotThreadFn(); });
