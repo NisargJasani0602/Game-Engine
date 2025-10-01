@@ -42,11 +42,46 @@ void Engine::setLocalPlayer(Entity* entity, PlayerId playerId)
     simulation_.setLocalPlayerId(localPlayerId_);
 }
 
-void Engine::enableP2P(const std::string& publishBindEndpoint, const std::vector<std::string>& peerSubscribeEndpoints)
+void Engine::setDedicatedEndpoint(const std::string& endpoint)
 {
-    p2pEnabled_ = true;
+    if (endpoint.empty())
+    {
+        dedicatedReady_ = false;
+        dedicatedClient_.disconnect();
+        return;
+    }
+
+    dedicatedReady_ = dedicatedClient_.connect(endpoint);
+    if (!dedicatedReady_)
+    {
+        SDL_Log("Failed to connect dedicated channel to %s", endpoint.c_str());
+    }
+}
+
+bool Engine::enableP2P(const std::string& publishBindEndpoint, const std::vector<std::string>& peerSubscribeEndpoints)
+{
     p2pPublishBind_ = publishBindEndpoint;
     p2pPeerEndpoints_ = peerSubscribeEndpoints;
+
+    if (publishBindEndpoint.empty())
+    {
+        SDL_Log("P2P disabled: no publish endpoint provided");
+        p2pEnabled_ = false;
+        p2pStarted_ = false;
+        return false;
+    }
+
+    if (peerNetwork_.start(publishBindEndpoint, peerSubscribeEndpoints))
+    {
+        p2pEnabled_ = true;
+        p2pStarted_ = true;
+        return true;
+    }
+
+    SDL_Log("Failed to start peer network; staying in server-relay mode");
+    p2pEnabled_ = false;
+    p2pStarted_ = false;
+    return false;
 }
 
 Engine::~Engine()
@@ -91,7 +126,6 @@ void Engine::run()
     SDL_Event event;
     unsigned long long frame = 0ULL;
     std::uint64_t lastSnapshotFrame = 0;
-    bool haveSnapshot = false;
     std::uint64_t lastCommandFrameSent = 0;
 
     loopy::time::Timeline realTimeline;
@@ -125,15 +159,21 @@ void Engine::run()
         input::detect();
         input_handler::handleInput();
 
-        SimulationSnapshot snapshot;
-        if (clientNetwork_)
+        if (clientNetwork_ && !dedicatedReady_)
         {
-            snapshot = clientNetwork_->latestSnapshot();
-            if (snapshot.frame > lastSnapshotFrame)
+            const std::string endpoint = clientNetwork_->dedicatedEndpoint();
+            if (!endpoint.empty())
             {
-                lastSnapshotFrame = snapshot.frame;
-                haveSnapshot = true;
-                simulation_.applySnapshot(snapshot, !p2pEnabled_ /* includePlayers when not P2P */);
+                setDedicatedEndpoint(endpoint);
+            }
+            else
+            {
+                static bool warnedNoDedicated = false;
+                if (!warnedNoDedicated)
+                {
+                    SDL_Log("Dedicated channel not available; client will not receive authoritative snapshots until configured.");
+                    warnedNoDedicated = true;
+                }
             }
         }
 
@@ -162,10 +202,41 @@ void Engine::run()
         while (commandAccumulator >= fixedStep)
         {
             commandAccumulator -= fixedStep;
-            if (p2pEnabled_)
+
+            PlayerCommand netCmd = clientApp_.captureCommand(lastCommandFrameSent + 1);
+            netCmd.type = CommandType::Input;
+            netCmd.playerId = localPlayerId_;
+
+            if (dedicatedReady_)
             {
-                Entity* ent = simulation_.entityForPlayer(localPlayerId_);
-                if (ent)
+                if (auto snapshotOpt = dedicatedClient_.request(netCmd))
+                {
+                    lastCommandFrameSent = netCmd.frame;
+                    bool includePlayers = !p2pEnabled_;
+                    if (!includePlayers)
+                    {
+                        snapshotOpt->players.clear();
+                    }
+                    simulation_.applySnapshot(*snapshotOpt, includePlayers);
+                }
+                else
+                {
+                    SDL_Log("Dedicated channel request failed; inputs dropped for frame %llu", static_cast<unsigned long long>(netCmd.frame));
+                }
+            }
+            else
+            {
+                static bool warnedMissingDedicated = false;
+                if (!warnedMissingDedicated)
+                {
+                    SDL_Log("No dedicated channel configured; synchronous mode required");
+                    warnedMissingDedicated = true;
+                }
+            }
+
+            if (p2pEnabled_ && p2pStarted_)
+            {
+                if (Entity* ent = simulation_.entityForPlayer(localPlayerId_))
                 {
                     PlayerState ps;
                     ps.frame = frame + 1;
@@ -175,36 +246,12 @@ void Engine::run()
                     ps.vx = ent->getVelocityX();
                     ps.vy = ent->getVelocityY();
                     ps.jumping = ent->isJumping();
-
-                    if (!p2pPublishBind_.empty())
-                    {
-                        static bool p2pStarted = false;
-                        if (!p2pStarted)
-                        {
-                            peerNetwork_.start(p2pPublishBind_, p2pPeerEndpoints_);
-                            p2pStarted = true;
-                        }
-                    }
                     peerNetwork_.publish(ps);
-                }
-            }
-            else if (clientNetwork_)
-            {
-                PlayerCommand netCmd = clientApp_.captureCommand(lastCommandFrameSent + 1);
-                netCmd.type = CommandType::Input;
-                netCmd.playerId = localPlayerId_;
-                if (clientNetwork_->sendCommand(netCmd))
-                {
-                    lastCommandFrameSent = netCmd.frame;
-                }
-                else
-                {
-                    SDL_Log("Failed to send command for player %u", netCmd.playerId.value);
                 }
             }
         }
 
-        if (p2pEnabled_)
+        if (p2pEnabled_ && p2pStarted_)
         {
             PlayerState incoming;
             while (peerNetwork_.poll(incoming))
@@ -228,6 +275,12 @@ void Engine::run()
 
 void Engine::cleanup()
 {
+    if (p2pStarted_)
+    {
+        peerNetwork_.stop();
+        p2pStarted_ = false;
+    }
+
     for (auto &e : simulation_.world().entities())
     {
         if (SDL_Texture *tex = e.getTexture())

@@ -29,6 +29,14 @@ void ServerApp::stop()
 {
     running_ = false;
     network_.stop();
+    for (auto& t : sessionThreads_)
+    {
+        if (t.joinable())
+        {
+            t.join();
+        }
+    }
+    sessionThreads_.clear();
 }
 
 void ServerApp::enqueueCommand(const PlayerCommand& command)
@@ -57,6 +65,62 @@ void ServerApp::tick()
         if (command.type == CommandType::Register)
         {
             scene::spawnServerPlayer(simulation_, command.playerId);
+
+            network_.ensureDedicatedEndpoint(command.playerId);
+
+            {
+                std::lock_guard<std::mutex> lock(playersMutex_);
+                players_.push_back(command.playerId);
+            }
+
+            if (auto socket = network_.takeDedicatedSocket(command.playerId))
+            {
+                sessionThreads_.emplace_back([this, playerId = command.playerId, sock = std::move(socket)]() mutable {
+                    while (running_)
+                    {
+                        zmq::message_t request;
+                        try
+                        {
+                            if (!sock->recv(request, zmq::recv_flags::none))
+                            {
+                                continue;
+                            }
+                        }
+                        catch (const zmq::error_t&)
+                        {
+                            break;
+                        }
+
+                        if (request.size() == sizeof(PlayerCommand))
+                        {
+                            PlayerCommand cmd{};
+                            std::memcpy(&cmd, request.data(), sizeof(PlayerCommand));
+                            simulation_.commandQueue().push(cmd);
+                        }
+
+                        std::vector<std::uint8_t> payload;
+                        while (!network_.popDedicatedReply(playerId, payload))
+                        {
+                            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+                            if (!running_) return;
+                        }
+
+                        zmq::message_t reply(payload.size());
+                        if (!payload.empty())
+                        {
+                            std::memcpy(reply.data(), payload.data(), payload.size());
+                        }
+                        try
+                        {
+                            sock->send(reply, zmq::send_flags::none);
+                        }
+                        catch (const zmq::error_t&)
+                        {
+                            break;
+                        }
+                    }
+                });
+            }
         }
         else if (command.type == CommandType::PreferP2P)
         {
@@ -79,7 +143,13 @@ void ServerApp::tick()
         {
             snap.players.clear();
         }
-        network_.broadcastSnapshot(snap);
+        {
+            std::lock_guard<std::mutex> lock(playersMutex_);
+            for (const auto& pid : players_)
+            {
+                network_.queueSnapshotForPlayer(pid, snap);
+            }
+        }
     }
 
     if (accumulator_ < currentStep)

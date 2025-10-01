@@ -7,6 +7,7 @@
 #include "scaling.h"
 #include "net_types.h"
 #include "../network/peer_network.h"
+#include "../network/dedicated_client.h"
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
 #include <SDL3_image/SDL_image.h>
@@ -30,9 +31,12 @@ private:
     Entity* localPlayer_ = nullptr;
 
     bool p2pEnabled_ = false;
+    bool p2pStarted_ = false;
     net::PeerNetwork peerNetwork_;
     std::string p2pPublishBind_;
     std::vector<std::string> p2pPeerEndpoints_;
+    net::DedicatedClient dedicatedClient_;
+    bool dedicatedReady_ = false;
 
 public:
     Engine();
@@ -49,9 +53,10 @@ public:
     void setClientNetwork(net::ClientNetwork* network, PlayerId playerId);
     void setLocalPlayer(Entity* entity, PlayerId playerId);
     PlayerId localPlayerId() const { return localPlayerId_; }
+    void setDedicatedEndpoint(const std::string& endpoint);
 
     // Enable hybrid P2P mode: server controls environment; players are exchanged P2P
-    void enableP2P(const std::string& publishBindEndpoint, const std::vector<std::string>& peerSubscribeEndpoints);
+    bool enableP2P(const std::string& publishBindEndpoint, const std::vector<std::string>& peerSubscribeEndpoints);
 
     // Expose renderer for texture creation (read-only access)
     SDL_Renderer* getRenderer() const { return renderer_; }

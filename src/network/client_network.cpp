@@ -62,6 +62,7 @@ PlayerId ClientNetwork::connect(const std::string& commandEndpoint, const std::s
     CommandReply commandReply{};
     std::memcpy(&commandReply, reply.data(), sizeof(CommandReply));
     playerId_ = commandReply.playerId;
+    dedicatedEndpoint_ = commandReply.dedicatedEndpoint;
     if (playerId_.value == 0)
     {
         connected_ = false;

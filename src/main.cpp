@@ -4,6 +4,7 @@
 #include "game/scene_factory.h"
 #include "input_handler.h"
 #include "network/client_network.h"
+#include <SDL3/SDL_log.h>
 
 const int gameWindowWidth = 1200;
 const int gameWindowHeight = 800;
@@ -21,6 +22,10 @@ int main(int argc, char** argv) {
     {
         return 1;
     }
+    const std::string dedicatedEndpoint = network.dedicatedEndpoint();
+    SDL_Log("Assigned dedicated endpoint: %s", dedicatedEndpoint.c_str());
+    engine.setDedicatedEndpoint(dedicatedEndpoint);
+    SDL_Log("Registered with server as player %u", playerId.value);
     engine.setClientNetwork(&network, playerId);
 
     bool p2p = false;
@@ -46,14 +51,18 @@ int main(int argc, char** argv) {
     if (p2p)
     {
         if (pubBind.empty()) pubBind = "tcp://*:6000";
-        engine.enableP2P(pubBind, peers);
-
-        // Notify server to stop broadcasting player states when using hybrid P2P
-        PlayerCommand p2pNotify{};
-        p2pNotify.type = CommandType::PreferP2P;
-        p2pNotify.frame = 0;
-        p2pNotify.playerId = playerId;
-        (void)network.sendCommand(p2pNotify);
+        if (engine.enableP2P(pubBind, peers))
+        {
+            PlayerCommand p2pNotify{};
+            p2pNotify.type = CommandType::PreferP2P;
+            p2pNotify.frame = 0;
+            p2pNotify.playerId = playerId;
+            (void)network.sendCommand(p2pNotify);
+        }
+        else
+        {
+            SDL_Log("P2P setup failed; using server relay");
+        }
     }
 
     if (Entity* player = scene::populateClientScene(engine.simulation(), engine.getRenderer()))

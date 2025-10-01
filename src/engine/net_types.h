@@ -38,6 +38,7 @@ struct CommandReply
     PlayerId playerId{};
     float spawnX = 0.0f;
     float spawnY = 0.0f;
+    char dedicatedEndpoint[128] = {0};
 };
 
 struct PlayerState

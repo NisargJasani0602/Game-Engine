@@ -25,6 +25,7 @@ public:
     bool sendCommand(const PlayerCommand& command);
 
     PlayerId playerId() const { return playerId_; }
+    std::string dedicatedEndpoint() const { return dedicatedEndpoint_; }
 
 private:
     void snapshotThreadFn();
@@ -41,6 +42,7 @@ private:
 
     std::string commandEndpoint_;
     std::string snapshotEndpoint_;
+    std::string dedicatedEndpoint_;
     std::atomic<bool> connected_;
     PlayerId playerId_{};
 };

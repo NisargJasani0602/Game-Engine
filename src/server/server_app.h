@@ -2,6 +2,11 @@
 
 #include <atomic>
 #include <mutex>
+#include <unordered_map>
+#include <string>
+#include <vector>
+#include <memory>
+#include <thread>
 
 #include "../engine/simulation.h"
 #include "../engine/time/timeline.h"
@@ -40,6 +45,9 @@ private:
     net::ServerNetwork network_;
 
     bool broadcastPlayers_ = true;
+    std::vector<std::thread> sessionThreads_;
+    std::mutex playersMutex_;
+    std::vector<PlayerId> players_;
 };
 
 } // namespace server
