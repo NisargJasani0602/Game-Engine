@@ -55,38 +55,7 @@ void ServerNetwork::stop()
     }
 }
 
-namespace
-{
-std::vector<std::uint8_t> serializeSnapshot(const SimulationSnapshot& snapshot)
-{
-    std::vector<std::uint8_t> buffer;
-    buffer.reserve(sizeof(snapshot.frame) + sizeof(std::uint32_t) * 2 + snapshot.players.size() * sizeof(PlayerState) + snapshot.environment.size() * sizeof(EnvironmentState));
-
-    auto append = [&buffer](const void* data, std::size_t size)
-    {
-        const auto* bytes = static_cast<const std::uint8_t*>(data);
-        buffer.insert(buffer.end(), bytes, bytes + size);
-    };
-
-    append(&snapshot.frame, sizeof(snapshot.frame));
-
-    std::uint32_t playerCount = static_cast<std::uint32_t>(snapshot.players.size());
-    append(&playerCount, sizeof(playerCount));
-    for (const auto& player : snapshot.players)
-    {
-        append(&player, sizeof(PlayerState));
-    }
-
-    std::uint32_t envCount = static_cast<std::uint32_t>(snapshot.environment.size());
-    append(&envCount, sizeof(envCount));
-    for (const auto& env : snapshot.environment)
-    {
-        append(&env, sizeof(EnvironmentState));
-    }
-
-    return buffer;
-}
-}
+// snapshot (de)serialization helpers live in snapshot.h now
 
 void ServerNetwork::broadcastSnapshot(const SimulationSnapshot& snapshot)
 {

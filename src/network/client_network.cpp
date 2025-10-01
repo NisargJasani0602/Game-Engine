@@ -93,11 +93,6 @@ void ClientNetwork::disconnect()
         snapshotThread_.join();
     }
 
-    if (snapshotThread_.joinable())
-    {
-        snapshotThread_.join();
-    }
-
     connected_ = false;
     playerId_ = {};
 }
@@ -167,57 +162,10 @@ void ClientNetwork::snapshotThreadFn()
             return;
         }
 
-        const std::uint8_t* data = static_cast<const std::uint8_t*>(message.data());
-        const std::size_t size = message.size();
-        std::size_t offset = 0;
-
-        if (size < sizeof(std::uint64_t))
-        {
-            continue;
-        }
-
         SimulationSnapshot snapshot;
-        std::memcpy(&snapshot.frame, data + offset, sizeof(snapshot.frame));
-        offset += sizeof(snapshot.frame);
-
-        if (offset + sizeof(std::uint32_t) > size)
+        if (!deserializeSnapshot(static_cast<const std::uint8_t*>(message.data()), message.size(), snapshot))
         {
             continue;
-        }
-        std::uint32_t playerCount = 0;
-        std::memcpy(&playerCount, data + offset, sizeof(playerCount));
-        offset += sizeof(playerCount);
-
-        snapshot.players.resize(playerCount);
-        for (std::uint32_t i = 0; i < playerCount; ++i)
-        {
-            if (offset + sizeof(PlayerState) > size)
-            {
-                snapshot.players.resize(i);
-                break;
-            }
-            std::memcpy(&snapshot.players[i], data + offset, sizeof(PlayerState));
-            offset += sizeof(PlayerState);
-        }
-
-        if (offset + sizeof(std::uint32_t) > size)
-        {
-            continue;
-        }
-        std::uint32_t envCount = 0;
-        std::memcpy(&envCount, data + offset, sizeof(envCount));
-        offset += sizeof(envCount);
-
-        snapshot.environment.resize(envCount);
-        for (std::uint32_t i = 0; i < envCount; ++i)
-        {
-            if (offset + sizeof(EnvironmentState) > size)
-            {
-                snapshot.environment.resize(i);
-                break;
-            }
-            std::memcpy(&snapshot.environment[i], data + offset, sizeof(EnvironmentState));
-            offset += sizeof(EnvironmentState);
         }
 
         {
