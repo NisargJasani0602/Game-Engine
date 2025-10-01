@@ -15,6 +15,10 @@ std::vector<std::string> split(const std::string& s, char delimiter) {
     while (std::getline(tokenStream, token, delimiter)) {
         tokens.push_back(token);
     }
+    // Handle case where the string has no delimiter
+    if (tokens.empty() && !s.empty()) {
+        tokens.push_back(s);
+    }
     return tokens;
 }
 
@@ -55,11 +59,18 @@ int main() {
         }
 
         std::string request_str = request.to_string();
-        std::cout << "Received request: " << request_str << std::endl;
 
-        auto parts = split(request_str, ' ');
-        std::string command = parts[0];
         std::string response_str;
+        
+        auto parts = split(request_str, ' ');
+        if (parts.empty()) {
+            response_str = "ERROR empty_command";
+            std::cerr << "Received empty command." << std::endl;
+            continue;
+        }
+
+        std::string command = parts[0];
+        
 
         if (command == "REGISTER" && parts.size() == 2) {
             std::string client_addr = parts[1];
@@ -95,7 +106,7 @@ int main() {
 
         zmq::message_t reply(response_str.begin(), response_str.end());
         socket.send(reply, zmq::send_flags::none);
-        std::cout << "Sent reply: " << response_str << std::endl;
+        // std::cout << "Sent reply: " << response_str << std::endl;
     }
 
     return 0;

@@ -26,6 +26,9 @@ public:
     // Publish our current PlayerState to peers
     bool publish(const PlayerState& state);
 
+    // Connect to a new peer after start() has been called
+    void addPeer(const std::string& endpoint);
+
     // Get the actual endpoint the PUB socket is bound to
     std::string getPublishEndpoint() const;
 

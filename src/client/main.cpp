@@ -81,6 +81,27 @@ int main(int argc, char** argv)
         engine.setLocalPlayer(player, playerId);
     }
 
+    // Add a polling mechanism to the engine's update loop
+    Uint64 lastPollTime = 0;
+    const Uint64 pollInterval = 500; // 500 milliseconds
+
+    engine.addUpdateCallback([&](Uint64 currentTime) {
+        if (p2p_mode && (currentTime > lastPollTime + pollInterval)) {
+            lastPollTime = currentTime;
+            std::vector<std::string> newPeers;
+            if (network.pollRosterUpdate(newPeers)) {
+                if (!newPeers.empty()) {
+                    net::PeerNetwork* p2p_net = engine.getP2PNetwork();
+                    if (p2p_net) {
+                        for (const auto& peer_addr : newPeers) {
+                            p2p_net->addPeer(peer_addr);
+                        }
+                    }
+                }
+            }
+        }
+    });
+
     engine.run();
     network.disconnect();
     engine.cleanup();

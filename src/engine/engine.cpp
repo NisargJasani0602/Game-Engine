@@ -49,6 +49,16 @@ void Engine::enableP2P(const std::string& publishBindEndpoint, const std::vector
     p2pPeerEndpoints_ = peerSubscribeEndpoints;
 }
 
+void Engine::addUpdateCallback(std::function<void(Uint64)> callback)
+{
+    updateCallbacks_.push_back(std::move(callback));
+}
+
+net::PeerNetwork* Engine::getP2PNetwork()
+{
+    return &peerNetwork_;
+}
+
 Engine::~Engine()
 {
     cleanup();
@@ -108,6 +118,11 @@ void Engine::run()
         (void)realDelta;
         const double gameDelta = gameTimeline.tick();
         accumulator += gameDelta;
+
+        // Execute all registered update callbacks
+        for (const auto& callback : updateCallbacks_) {
+            callback(SDL_GetTicks());
+        }
 
         while (SDL_PollEvent(&event))
         {

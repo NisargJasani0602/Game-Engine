@@ -79,6 +79,19 @@ bool PeerNetwork::publish(const PlayerState& state)
     }
 }
 
+void PeerNetwork::addPeer(const std::string& endpoint)
+{
+    if (!endpoint.empty())
+    {
+        try {
+            std::cout << "[P2P] Connecting to new peer: " << endpoint << std::endl;
+            sub_.connect(endpoint);
+        } catch (const zmq::error_t& e) {
+            std::cerr << "PeerNetwork addPeer error: " << e.what() << std::endl;
+        }
+    }
+}
+
 std::string PeerNetwork::getPublishEndpoint() const
 {
     return pub_.get(zmq::sockopt::last_endpoint);

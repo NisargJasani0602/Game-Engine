@@ -27,6 +27,7 @@ public:
                              std::string& outGameServerSnapshotAddr,
                              std::map<int, std::string>& outRoster);
     void disconnect();
+    bool pollRosterUpdate(std::vector<std::string>& outNewPeers);
 
     SimulationSnapshot latestSnapshot() const;
     bool sendCommand(const PlayerCommand& command);
@@ -54,6 +55,7 @@ private:
     std::map<int, std::string> roster_;
 
     std::string commandEndpoint_;
+    std::string discoveryEndpoint_;
     std::string snapshotEndpoint_;
     std::atomic<bool> connected_;
     PlayerId playerId_{};

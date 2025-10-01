@@ -34,6 +34,8 @@ private:
     std::string p2pPublishBind_;
     std::vector<std::string> p2pPeerEndpoints_;
 
+    std::vector<std::function<void(Uint64)>> updateCallbacks_;
+
 public:
     Engine();
     ~Engine();
@@ -55,6 +57,9 @@ public:
 
     // Expose renderer for texture creation (read-only access)
     SDL_Renderer* getRenderer() const { return renderer_; }
+    
+    void addUpdateCallback(std::function<void(Uint64)> callback);
+    net::PeerNetwork* getP2PNetwork();
 
     // Read-only access to entities for collision checks
     const std::vector<Entity>& getEntities() const { return simulation_.world().entities(); }

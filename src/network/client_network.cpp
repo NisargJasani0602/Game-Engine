@@ -30,6 +30,7 @@ bool ClientNetwork::discoverAndRegister(const std::string& discoveryEndpoint,
 {
     zmq::socket_t discoverySocket(context_.context(), zmq::socket_type::req);
     std::cout << "[Discovery] Connecting to discovery server at " << discoveryEndpoint << std::endl;
+    discoveryEndpoint_ = discoveryEndpoint;
     discoverySocket.connect(discoveryEndpoint);
 
     std::string register_cmd = "REGISTER " + (p2pPublishAddr.empty() ? "none" : p2pPublishAddr);
@@ -107,6 +108,52 @@ bool ClientNetwork::parseRoster(const std::string& rosterStr, std::map<int, std:
             std::cerr << "[Discovery] Failed to parse roster entry: " << pair_str << " (" << e.what() << ")" << std::endl;
         }
     }
+    return true;
+}
+
+bool ClientNetwork::pollRosterUpdate(std::vector<std::string>& outNewPeers)
+{
+    if (discoveryEndpoint_.empty()) {
+        return false;
+    }
+
+    zmq::socket_t discoverySocket(context_.context(), zmq::socket_type::req);
+    discoverySocket.connect(discoveryEndpoint_);
+    const std::string get_roster_cmd = "GET_ROSTER";
+    discoverySocket.send(zmq::buffer(get_roster_cmd));
+
+    zmq::message_t reply;
+    if (!discoverySocket.recv(reply, zmq::recv_flags::none)) {
+        return false;
+    }
+
+    std::string reply_str = reply.to_string();
+    auto parts = split(reply_str, ' ');
+    if (parts.size() != 2 || parts[0] != "ROSTER") {
+        return false;
+    }
+
+    std::map<int, std::string> newRoster;
+    if (!parseRoster(parts[1], newRoster)) {
+        return false;
+    }
+
+    // Compare the new roster with our current one to find new peers
+    for (const auto& [id, addr] : newRoster) {
+        if (roster_.find(id) == roster_.end()) {
+            // This is a new peer
+            if (id != discoveryId_ && addr != "none") {
+                std::cout << "[Discovery] Found new peer " << id << " at " << addr << std::endl;
+                outNewPeers.push_back(addr);
+            }
+        }
+    }
+
+    // If new peers were found, update our internal roster
+    if (!outNewPeers.empty()) {
+        roster_ = newRoster;
+    }
+
     return true;
 }
 
