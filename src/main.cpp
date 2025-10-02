@@ -1,4 +1,3 @@
-// Use Engine and Entity to create a window with three entities
 #include "engine/engine.h"
 #include "engine/entity.h"
 #include "game/scene_factory.h"
@@ -7,8 +6,6 @@
 
 const int gameWindowWidth = 1200;
 const int gameWindowHeight = 800;
-// float globalScale = 1.0f;
-// float globalScale = 1.0f;
 const static char* gameWindowTitle = "Feeling Loopy";
 Engine engine;
 int main(int argc, char** argv) {
@@ -48,7 +45,6 @@ int main(int argc, char** argv) {
         if (pubBind.empty()) pubBind = "tcp://*:6000";
         engine.enableP2P(pubBind, peers);
 
-        // Notify server to stop broadcasting player states when using hybrid P2P
         PlayerCommand p2pNotify{};
         p2pNotify.type = CommandType::PreferP2P;
         p2pNotify.frame = 0;

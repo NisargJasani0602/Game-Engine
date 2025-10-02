@@ -1,4 +1,3 @@
-// Fast AABB collision helpers optimized for SDL3
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_rect.h>
 
@@ -7,10 +6,7 @@
 
 #include "collision.h"
 
-// Move until contact using overlap depth on each axis to avoid overlaps at high speed.
 
-// Move entity towards target while resolving collisions; zeroes velocity on blocked axes
-// Optionally returns max penetration along X/Y at the probe position using motion directions
 inline bool wouldCollideWithAny(const CollisionSystem& system,
                                 Entity* moving, std::vector<Entity>& entities,
                                 float newX, float newY,
@@ -18,7 +14,6 @@ inline bool wouldCollideWithAny(const CollisionSystem& system,
                                 float dirX = 0.0f, float dirY = 0.0f,
                                 EventBus* eventBus = nullptr);
 
-// Compact helper to build an SDL_FRect from an Entity (no heap allocations)
 static inline SDL_FRect makeRect(const Entity &e) {
     return SDL_FRect{ e.getX(), e.getY(), e.getWidth() * e.getScale(), e.getHeight() * e.getScale() };
 }
@@ -31,7 +26,6 @@ void CollisionSystem::resolve(Entity& e, std::vector<Entity>& entities,
     const float prevVx = e.getVelocityX();
     const float prevVy = e.getVelocityY();
 
-    // X axis: move to target or to contact using max penetration, clamped to avoid reversing
     float dx = targetX - x;
     const float dirX = (dx > 0.0f) ? 1.0f : (dx < 0.0f ? -1.0f : 0.0f);
     bool collidedX = false;
@@ -43,12 +37,10 @@ void CollisionSystem::resolve(Entity& e, std::vector<Entity>& entities,
         } else {
             const float backoff = SDL_min(SDL_fabsf(dx), maxPenX);
             const float candidate = targetX - dirX * backoff;
-            // Clamp to not pass the starting point
             x = (dirX > 0.0f) ? SDL_max(candidate, e.getX()) : SDL_min(candidate, e.getX());
         }
     }
 
-    // Y axis: move to target or to contact similarly, using updated X
     float dy = targetY - y;
     const float dirY = (dy > 0.0f) ? 1.0f : (dy < 0.0f ? -1.0f : 0.0f);
     bool collidedY = false;
@@ -64,11 +56,9 @@ void CollisionSystem::resolve(Entity& e, std::vector<Entity>& entities,
         }
     }
 
-    // Optional horizontal pushback for controllable entities on collision to avoid sticking
     if (e.isControllable() && collidedX)
     {
-        const float push = 6.0f; // small nudge in pixels
-        // Push opposite to attempted motion on X; if no motion, push opposite to dirX computed from target delta
+        const float push = 6.0f;
         const float pushDir = (targetVx != 0.0f) ? (targetVx > 0.0f ? -1.0f : 1.0f)
                                                  : (dirX > 0.0f ? -1.0f : (dirX < 0.0f ? 1.0f : 0.0f));
         if (pushDir != 0.0f)
@@ -81,7 +71,6 @@ void CollisionSystem::resolve(Entity& e, std::vector<Entity>& entities,
         }
     }
 
-    // Commit. Keep previous velocity on axes that collided; otherwise take target velocity
     e.setX(x);
     e.setY(y);
     if(e.isControllable()) {
@@ -94,7 +83,6 @@ void CollisionSystem::resolve(Entity& e, std::vector<Entity>& entities,
 }
 
 
-// Check if moving entity to (newX, newY) would collide with any other entity
 inline bool wouldCollideWithAny(const CollisionSystem& system,
                                 Entity* moving, std::vector<Entity>& entities,
                                 float newX, float newY,
@@ -102,7 +90,7 @@ inline bool wouldCollideWithAny(const CollisionSystem& system,
                                 float dirX, float dirY,
                                 EventBus* eventBus) {
     if (!moving) return false;
-    Entity next = *moving; // lightweight copy with proposed position
+    Entity next = *moving;
     next.setX(newX);
     next.setY(newY);
 
@@ -127,12 +115,10 @@ inline bool wouldCollideWithAny(const CollisionSystem& system,
                 eventBus->emit(EventBus::EventType::PlayerOnPlatform, *moving, other);
             }
         }
-        // Always allow local jump reset on platform contact so clients can re-jump in replica mode
         if (moving->isControllable() && other.isPlatform())
         {
             moving->setJumping(false);
         }
-        // Only invoke other's update hook when running under authority (eventBus non-null)
         if (eventBus)
         {
             other.getUpdateFunction()(other);

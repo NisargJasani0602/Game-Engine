@@ -26,7 +26,6 @@ public:
     void setTimeScale(float scale) noexcept;
     float timeScale() const noexcept;
 
-    // Advances the timeline and returns the scaled delta time in seconds.
     double tick() noexcept;
 
     double deltaSeconds() const noexcept;
@@ -45,4 +44,4 @@ private:
     bool started_;
 };
 
-} // namespace loopy::time
+}

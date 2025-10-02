@@ -1,4 +1,3 @@
-// Simple collision helpers for Entities (AABB)
 #ifndef COLLISION_H
 #define COLLISION_H
 
@@ -19,4 +18,4 @@ public:
                  EventBus* eventBus) const;
 };
 
-#endif // COLLISION_H
+#endif

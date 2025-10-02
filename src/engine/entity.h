@@ -10,12 +10,10 @@
 class Entity
 {
 public:
-    // Constructor for static entities (matches implementation in Entity.cpp)
     Entity(std::string name, float x, float y, float width, float height, SDL_Texture *texture,
            int frameColumnCount, int frameRowCount, int animationDelay, bool isAffectedByGravity, bool isEnemy, bool isPlatform,
            const std::function<void(Entity &)> &updateFunction);
 
-    // Constructor for Non-static entities (matches implementation in Entity.cpp)
     Entity(std::string name, float x, float y, float width, float height, float velocityX, float velocityY, float accelerationX,
            float accelerationY, bool isMovable, bool isControllable, bool isEnemy, bool isPlatform, bool isCollidable, SDL_Texture *texture,
            int frameColumnCount, int frameRowCount, int animationDelay, float scale, bool isAffectedByGravity,
@@ -37,7 +35,6 @@ public:
         bool jumpPressed = false;
     };
 
-    // Getters
     std::string getName() const;
     float getX() const;
     float getY() const;
@@ -72,7 +69,6 @@ public:
     const InputCommand& getInputCommand() const;
     void setInputCommand(const InputCommand& command);
 
-    // Setters
     void setName(const std::string &name);
     void setX(float x);
     void setY(float y);

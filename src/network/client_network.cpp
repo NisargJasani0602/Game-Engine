@@ -69,8 +69,6 @@ bool ClientNetwork::discoverAndRegister(const std::string& discoveryEndpoint,
 
     outRoster = roster_;
 
-    // For now, game server addresses are still hardcoded as per our plan.
-    // In a future step, the discovery server could provide these.
     outGameServerCommandAddr = "tcp://localhost:5555";
     outGameServerSnapshotAddr = "tcp://localhost:5556";
 
@@ -138,10 +136,8 @@ bool ClientNetwork::pollRosterUpdate(std::vector<std::string>& outNewPeers)
         return false;
     }
 
-    // Compare the new roster with our current one to find new peers
     for (const auto& [id, addr] : newRoster) {
         if (roster_.find(id) == roster_.end()) {
-            // This is a new peer
             if (id != discoveryId_ && addr != "none") {
                 std::cout << "[Discovery] Found new peer " << id << " at " << addr << std::endl;
                 outNewPeers.push_back(addr);
@@ -149,7 +145,6 @@ bool ClientNetwork::pollRosterUpdate(std::vector<std::string>& outNewPeers)
         }
     }
 
-    // If new peers were found, update our internal roster
     if (!outNewPeers.empty()) {
         roster_ = newRoster;
     }
@@ -163,10 +158,9 @@ PlayerId ClientNetwork::connect(const std::string& commandEndpoint, const std::s
 
     commandSocket_ = zmq::socket_t(context_.context(), zmq::socket_type::req);
     
-    // === Part 1: Handshake with the main server port ===
     std::cout << "[Connect] Performing handshake with " << commandEndpoint << std::endl;
     commandSocket_.connect(commandEndpoint);
-    commandSocket_.set(zmq::sockopt::rcvtimeo, 2000); // 2 second timeout for handshake
+    commandSocket_.set(zmq::sockopt::rcvtimeo, 2000);
     commandSocket_.set(zmq::sockopt::sndtimeo, 2000);
 
     snapshotSocket_ = zmq::socket_t(context_.context(), zmq::socket_type::sub);
@@ -182,7 +176,6 @@ PlayerId ClientNetwork::connect(const std::string& commandEndpoint, const std::s
     registerCommand.type = CommandType::Register;
     registerCommand.frame = 0;
 
-    // Send initial registration request
     zmq::message_t request(sizeof(PlayerCommand));
     std::memcpy(request.data(), &registerCommand, sizeof(PlayerCommand));
     if (!commandSocket_.send(request, zmq::send_flags::none))
@@ -191,7 +184,6 @@ PlayerId ClientNetwork::connect(const std::string& commandEndpoint, const std::s
         return {};
     }
 
-    // Receive PlayerId and dedicated port from the handshake server
     zmq::message_t reply;
     if (!commandSocket_.recv(reply, zmq::recv_flags::none))
     {
@@ -214,11 +206,9 @@ PlayerId ClientNetwork::connect(const std::string& commandEndpoint, const std::s
     std::cout << "[Connect] Handshake successful. Assigned PlayerID: " << playerId_.value << std::endl;
     std::cout << "[Connect] Reconnecting to dedicated port: " << dedicatedEndpoint << std::endl;
 
-    // === Part 2: Reconnect to the dedicated client port ===
     commandSocket_.disconnect(commandEndpoint);
     commandSocket_.connect(dedicatedEndpoint);
 
-    // Send a "hello" message to the new endpoint to complete the handshake
     if (!commandSocket_.send(zmq::buffer("HELLO"), zmq::send_flags::none)) {
         std::cerr << "[Connect] Failed to send HELLO to dedicated port." << std::endl;
         return {};
@@ -262,13 +252,6 @@ bool ClientNetwork::sendCommand(const PlayerCommand& command)
     {
         return false;
     }
-
-    // The error "Failed to send command" is because a REQ socket must alternate send/recv.
-    // After the initial connect, we did a send/recv. To send again, we must have received.
-    // The main loop calls sendCommand repeatedly. This is the issue.
-    // The sendCommand should also handle the reply.
-
-
     zmq::message_t request(sizeof(PlayerCommand));
     std::memcpy(request.data(), &command, sizeof(PlayerCommand));
     try
@@ -279,33 +262,17 @@ bool ClientNetwork::sendCommand(const PlayerCommand& command)
             return false;
         }
 
-        // A REQ socket MUST wait for a reply after sending.
         zmq::message_t ack;
         if (!commandSocket_.recv(ack, zmq::recv_flags::none)) {
             return false;
         }
         return true;
 
-        // zmq::message_t reply;
-        // auto recvResult = commandSocket_.recv(reply, zmq::recv_flags::none);
-        // if (!recvResult || reply.size() != sizeof(CommandReply))
-        // {
-        //     return false;
-        // }
-        // return true;
     }
     catch (const zmq::error_t& e)
     {
         std::cerr << "ZMQ sendCommand error: " << e.what() << std::endl;
         connected_ = false;
-        /*try
-        {
-            commandSocket_.close();
-            snapshotSocket_.close();
-            commandSocket_ = zmq::socket_t(context_.context(), zmq::socket_type::req);
-            snapshotSocket_ = zmq::socket_t(context_.context(), zmq::socket_type::sub);
-        }
-        catch (...) {}*/
         return false;
     }
 }
@@ -398,4 +365,4 @@ void ClientNetwork::snapshotThreadFn()
     }
 }
 
-} // namespace net
+}

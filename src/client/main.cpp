@@ -39,14 +39,11 @@ int main(int argc, char** argv)
     std::string p2p_publish_addr = "";
 
     if (p2p_mode) {
-        // In P2P mode, we must first bind our publish socket to get the real port from the OS
-        // before we can register it with the discovery server.
         net::PeerNetwork temp_p2p_network;
         if (temp_p2p_network.start("tcp://*:0", {})) {
             p2p_publish_addr = temp_p2p_network.getPublishEndpoint();
             std::cout << "[P2P] Bound to ephemeral port: " << p2p_publish_addr << std::endl;
         }
-        // We will restart the peer network properly inside the engine later.
         temp_p2p_network.stop();
     }
 
@@ -66,12 +63,10 @@ int main(int argc, char** argv)
     if (p2p_mode) {
         std::vector<std::string> peer_endpoints;
         for (const auto& [id, addr] : roster) {
-            // Find our own address in the roster using the ID from the discovery server
             if (id != network.discoveryId() && addr != "none") {
                 peer_endpoints.push_back(addr);
             }
         }
-        // Use the actual address we bound to earlier
         engine.enableP2P(p2p_publish_addr, peer_endpoints);
     }
 
@@ -81,9 +76,8 @@ int main(int argc, char** argv)
         engine.setLocalPlayer(player, playerId);
     }
 
-    // Add a polling mechanism to the engine's update loop
     Uint64 lastPollTime = 0;
-    const Uint64 pollInterval = 500; // 500 milliseconds
+    const Uint64 pollInterval = 500;
 
     engine.addUpdateCallback([&](Uint64 currentTime) {
         if (p2p_mode && (currentTime > lastPollTime + pollInterval)) {

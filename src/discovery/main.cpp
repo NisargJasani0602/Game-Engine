@@ -7,7 +7,6 @@
 
 const std::string DISCOVERY_PORT = "5550";
 
-// Helper to split a string by a delimiter
 std::vector<std::string> split(const std::string& s, char delimiter) {
     std::vector<std::string> tokens;
     std::string token;
@@ -15,15 +14,12 @@ std::vector<std::string> split(const std::string& s, char delimiter) {
     while (std::getline(tokenStream, token, delimiter)) {
         tokens.push_back(token);
     }
-    // Handle case where the string has no delimiter
     if (tokens.empty() && !s.empty()) {
         tokens.push_back(s);
     }
     return tokens;
 }
 
-// Helper to serialize the client map into a string
-// Format: "id1:addr1,id2:addr2,..."
 std::string serialize_roster(const std::map<int, std::string>& clients) {
     if (clients.empty()) {
         return "EMPTY";
@@ -34,7 +30,6 @@ std::string serialize_roster(const std::map<int, std::string>& clients) {
         ss << id << ":" << addr << ",";
     }
     std::string result = ss.str();
-    // Remove trailing comma
     return result.substr(0, result.length() - 1);
 }
 
@@ -59,7 +54,6 @@ int main() {
         }
 
         std::string request_str = request.to_string();
-
         std::string response_str;
         
         auto parts = split(request_str, ' ');
@@ -70,7 +64,6 @@ int main() {
         }
 
         std::string command = parts[0];
-        
 
         if (command == "REGISTER" && parts.size() == 2) {
             std::string client_addr = parts[1];
@@ -79,11 +72,9 @@ int main() {
 
             std::cout << "Registered client " << assigned_id << " at " << client_addr << std::endl;
 
-            // Respond with the assigned ID and the full current roster
             response_str = "ID " + std::to_string(assigned_id) + " ROSTER " + serialize_roster(clients);
 
         } else if (command == "GET_ROSTER") {
-            // Respond with just the roster
             response_str = "ROSTER " + serialize_roster(clients);
 
         } else if (command == "UNREGISTER" && parts.size() == 2) {
@@ -106,7 +97,6 @@ int main() {
 
         zmq::message_t reply(response_str.begin(), response_str.end());
         socket.send(reply, zmq::send_flags::none);
-        // std::cout << "Sent reply: " << response_str << std::endl;
     }
 
     return 0;

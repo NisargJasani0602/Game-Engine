@@ -1,4 +1,3 @@
-// Input detection implementation
 #include "input.h"
 
 #include <bitset>
@@ -14,12 +13,10 @@ void detect()
     gPrev = gCurr;
     const bool* state = SDL_GetKeyboardState(nullptr);
     gDownList.clear();
-    // SDL scancode space is small; iterate directly for cache-friendly update
     for (int i = 0; i < SDL_SCANCODE_COUNT; ++i) {
         bool v = state[i];
         if (v && !gPrev.test(i)) {
             const char* name = SDL_GetScancodeName(static_cast<SDL_Scancode>(i));
-            // SDL_Log("Key pressed: %s", (name && *name) ? name : "Unknown");
         }
         gCurr.set(i, v);
         if (v) gDownList.push_back(static_cast<SDL_Scancode>(i));
@@ -32,4 +29,4 @@ bool released(SDL_Scancode sc)  { size_t i = static_cast<size_t>(sc); return !gC
 
 const std::vector<SDL_Scancode>& downKeys() { return gDownList; }
 
-} // namespace input
+}

@@ -118,4 +118,4 @@ double Timeline::totalTimeSeconds() const noexcept
     return totalTimeSeconds_;
 }
 
-} // namespace loopy::time
+}

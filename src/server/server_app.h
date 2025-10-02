@@ -25,7 +25,6 @@ public:
 
     Simulation& simulation();
 
-    // Control whether snapshots broadcast include player states
     void setBroadcastPlayers(bool enabled) { broadcastPlayers_ = enabled; }
 
 private:
@@ -42,4 +41,4 @@ private:
     bool broadcastPlayers_ = true;
 };
 
-} // namespace server
+}

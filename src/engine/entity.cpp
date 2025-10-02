@@ -1,6 +1,5 @@
 #include "entity.h"
 
-// Constructor for the static entities
 Entity::Entity(std::string name, float x, float y, float width, float height, SDL_Texture *texture, int frameColumnCount, int frameRowCount, int animationDelay, bool isAffectedByGravity, bool isEnemy, bool isPlatform, const std::function<void(Entity &)> &updateFunction)
     : name_(name),
       x_(x),
@@ -34,7 +33,6 @@ Entity::Entity(std::string name, float x, float y, float width, float height, SD
       inputCommand_()
 {}
 
-// Constructor for the Non-static entities
 Entity::Entity(std::string name, float x, float y, float width, float height, float velocityX, float velocityY, float accelerationX,
                float accelerationY, bool isMovable, bool isControllable, bool isEnemy, bool isPlatform, bool isCollidable, SDL_Texture *texture, int frameColumnCount,
                int frameRowCount, int animationDelay, float scale, bool isAffectedByGravity, const std::function<void(Entity &)> &updateFunction)
@@ -356,7 +354,7 @@ void Entity::setPathVectors(const std::vector<PathVector> &vectors)
     else
     {
         nextPathVectorIndex_ = 0;
-        pathVectorUpdatesRemaining_ = 0; // will be initialized on first step
+        pathVectorUpdatesRemaining_ = 0;
     }
 }
 

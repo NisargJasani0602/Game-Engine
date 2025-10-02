@@ -119,7 +119,6 @@ void Engine::run()
         const double gameDelta = gameTimeline.tick();
         accumulator += gameDelta;
 
-        // Execute all registered update callbacks
         for (const auto& callback : updateCallbacks_) {
             callback(SDL_GetTicks());
         }
@@ -148,7 +147,7 @@ void Engine::run()
             {
                 lastSnapshotFrame = snapshot.frame;
                 haveSnapshot = true;
-                simulation_.applySnapshot(snapshot, !p2pEnabled_ /* includePlayers when not P2P */);
+                simulation_.applySnapshot(snapshot, !p2pEnabled_);
             }
         }
 
@@ -202,7 +201,6 @@ void Engine::run()
                     }
                     peerNetwork_.publish(ps);
 
-                    // Also forward inputs/state to the server so authority can process collisions (e.g., coin collection)
                     if (clientNetwork_)
                     {
                         PlayerCommand netCmd = clientApp_.captureCommand(lastCommandFrameSent + 1);

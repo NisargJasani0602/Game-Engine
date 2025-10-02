@@ -21,7 +21,7 @@ class Engine
 private:
     SDL_Window *window_;
     SDL_Renderer *renderer_;
-    scaling::Controller scaler_; // Rendering scaling controller
+    scaling::Controller scaler_;
     Simulation simulation_;
     RenderSystem renderSystem_;
     client::ClientApp clientApp_;
@@ -52,16 +52,13 @@ public:
     void setLocalPlayer(Entity* entity, PlayerId playerId);
     PlayerId localPlayerId() const { return localPlayerId_; }
 
-    // Enable hybrid P2P mode: server controls environment; players are exchanged P2P
     void enableP2P(const std::string& publishBindEndpoint, const std::vector<std::string>& peerSubscribeEndpoints);
 
-    // Expose renderer for texture creation (read-only access)
     SDL_Renderer* getRenderer() const { return renderer_; }
     
     void addUpdateCallback(std::function<void(Uint64)> callback);
     net::PeerNetwork* getP2PNetwork();
 
-    // Read-only access to entities for collision checks
     const std::vector<Entity>& getEntities() const { return simulation_.world().entities(); }
 };
 

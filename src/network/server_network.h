@@ -44,4 +44,4 @@ private:
     SimulationSnapshot latestSnapshot_;
 };
 
-} // namespace net
+}

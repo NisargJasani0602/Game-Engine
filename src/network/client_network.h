@@ -34,6 +34,7 @@ public:
     int discoveryId() const { return discoveryId_; }
 
     PlayerId playerId() const { return playerId_; }
+    ZmqContext& context() { return context_; }
 
 private:
     void snapshotThreadFn();
@@ -61,4 +62,4 @@ private:
     PlayerId playerId_{};
 };
 
-} // namespace net
+}

@@ -10,7 +10,7 @@ enum class CommandType : std::uint32_t
 {
     Register = 0,
     Input = 1,
-    PreferP2P = 2 // Client indicates hybrid P2P; server should not broadcast player states
+    PreferP2P = 2
 };
 
 struct PlayerId
@@ -24,7 +24,6 @@ struct PlayerCommand
     std::uint64_t frame = 0;
     PlayerId playerId{};
     Entity::InputCommand input;
-    // Client-authoritative state for controllable entities
     float x = 0.0f;
     float y = 0.0f;
     float vx = 0.0f;

@@ -1,4 +1,3 @@
-// Scaling controller implementation
 #include "scaling.h"
 
 namespace scaling {

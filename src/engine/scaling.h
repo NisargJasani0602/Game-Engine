@@ -17,20 +17,15 @@ struct Controller {
     static constexpr int kMinScale = 1;
     static constexpr int kMaxScale = 6;
 
-    // Initialize baseline and apply defaults
     void init(SDL_Window* window, SDL_Renderer* renderer, int base_w, int base_h, const std::vector<Entity>& entities);
 
-    // Apply current mode to renderer and textures
     void apply(SDL_Renderer* renderer, const std::vector<Entity>& entities) const;
 
-    // Resize window to logical * window_scale
     void applyWindowSize(SDL_Window* window) const;
 
-    // Change mode and re-apply
     void setMode(ScalingMode newMode, SDL_Renderer* renderer, const std::vector<Entity>& entities);
 
-    // Handle mouse wheel to adjust window size
     void onMouseWheel(const SDL_Event& e, SDL_Window* window);
 };
 
-} // namespace scaling
+}

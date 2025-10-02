@@ -19,4 +19,4 @@ private:
     Simulation& simulation_;
 };
 
-} // namespace client
+}

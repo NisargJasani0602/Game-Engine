@@ -48,7 +48,6 @@ void ServerApp::tick()
     const double deltaSeconds = gameTimeline_.tick();
     accumulator_ += deltaSeconds;
 
-    // Keep server step size in sync with current physics settings
     const double currentStep = static_cast<double>(simulation_.physics().fixedDelta());
 
     PlayerCommand command;
@@ -60,7 +59,6 @@ void ServerApp::tick()
         }
         else if (command.type == CommandType::PreferP2P)
         {
-            // In hybrid P2P mode, disable broadcasting player states from the server.
             broadcastPlayers_ = false;
         }
         else
@@ -93,4 +91,4 @@ Simulation& ServerApp::simulation()
     return simulation_;
 }
 
-} // namespace server
+}

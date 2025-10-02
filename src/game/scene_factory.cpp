@@ -59,7 +59,6 @@ Dimensions textureDimensions(SDL_Texture* texture, float fallbackWidth, float fa
     }
     return {fallbackWidth, fallbackHeight};
 }
-// Headless-friendly probe: get image pixel size without a renderer
 static Dimensions imageDimensionsFromFile(const char* path, float fallbackWidth, float fallbackHeight)
 {
     SDL_Surface* surface = IMG_Load(path);
@@ -168,32 +167,28 @@ void populateEnvironmentEntities(Simulation& simulation, const SceneAssets& asse
     }
     simulation.addEntity(movingPlatform2);
 
-    // Coins: lightweight collectibles that disappear on contact
-    // Detect size from texture or file; support sprite sheet with 10 columns
     auto coinImageDims = imageDimensionsFromFile("media/coin.png", 32.0f, 32.0f);
     auto coinTexDims = assets.coin ? textureDimensions(assets.coin, coinImageDims.width, coinImageDims.height)
                                    : coinImageDims;
-    const float coinFrameCols = 10.0f; // expected columns in sprite sheet
+    const float coinFrameCols = 10.0f;
     const float coinFrameW = coinTexDims.width / coinFrameCols;
     const float coinFrameH = coinTexDims.height;
 
     auto makeCoin = [&](float x, float y) {
-        // Non-controllable, movable, affected by gravity; collidable so it can be collected
         Entity coin(
             "Coin", x, y,
             coinFrameW, coinFrameH,
-            /*vx*/0.0f, /*vy*/0.0f, /*ax*/0.0f, /*ay*/0.0f,
-            /*isMovable*/true, /*isControllable*/false,
-            /*isEnemy*/false, /*isPlatform*/false, /*isCollidable*/true,
-            /*texture*/assets.coin,
-            /*frames*/10, /*rows*/1, /*animDelay*/10,
-            /*scale*/0.2f, /*isAffectedByGravity*/true,
+            0.0f, 0.0f, 0.0f, 0.0f,
+            true, false,
+            false, false, true,
+            assets.coin,
+            10, 1, 10,
+            0.2f, true,
             [](Entity& self){ self.isCollidable(false); self.setDisabled(true); }
         );
         return coin;
     };
 
-    // Place a few coins at fixed positions
     simulation.addEntity(makeCoin(200.0f, 600.0f));
     simulation.addEntity(makeCoin(550.0f, 600.0f));
     simulation.addEntity(makeCoin(900.0f, 600.0f));
@@ -219,7 +214,7 @@ Entity* createPlayerEntity(Simulation& simulation, const SceneAssets& assets)
     return simulation.addEntity(player);
 }
 
-} // namespace
+}
 
 Entity* populateClientScene(Simulation& simulation, SDL_Renderer* renderer)
 {
@@ -244,7 +239,6 @@ void populateServerEnvironment(Simulation& simulation)
 
 Entity* spawnServerPlayer(Simulation& simulation, PlayerId preferred)
 {
-    // Headless server: probe player sprite size from file (no renderer)
     Dimensions dims = imageDimensionsFromFile("media/darkworld_character_cainhurst_right.png",
                                               kPlayerWidthFallback * 4.0f,
                                               kPlayerHeightFallback);
@@ -256,11 +250,11 @@ Entity* spawnServerPlayer(Simulation& simulation, PlayerId preferred)
                   static_cast<float>(2 * kGameWindowWidth / 3),
                   static_cast<float>(kGameWindowHeight / 3),
                   frameW, frameH,
-                  0, 0, 0, 0, /* movable */ true, /* controllable */ true,
-                  /* enemy */ false, /* platform */ false, /* collidable */ true,
-                  /* texture */ nullptr,
-                  /* frames */ 4, /* rows */ 1, /* animDelay */ 20,
-                  /* scale */ 1.5f, /* affectedByGravity */ true,
+                  0, 0, 0, 0,  true,  true,
+                   false,  false,  true,
+                   nullptr,
+                   4,  1,  20,
+                   1.5f,  true,
                   [](Entity&){});
 
     Entity* added = simulation.addEntity(player);
@@ -306,4 +300,4 @@ Entity* spawnClientRemotePlayer(Simulation& simulation, SDL_Renderer* renderer, 
     return entity;
 }
 
-} // namespace scene
+}
