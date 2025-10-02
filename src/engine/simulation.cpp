@@ -274,7 +274,7 @@ void Simulation::applyCommand(const PlayerCommand& command)
     entity->setJumping(command.jumping);
 }
 
-SimulationSnapshot Simulation::snapshot(std::uint64_t frame) const
+SimulationSnapshot Simulation::snapshot(std::uint64_t frame, bool includePlayers) const
 {
     SimulationSnapshot snap;
     snap.frame = frame;
@@ -287,19 +287,23 @@ SimulationSnapshot Simulation::snapshot(std::uint64_t frame) const
         {
             if (entity.isDisabled())
                 continue;
-            PlayerState ps;
-            ps.frame = frame;
-            auto idIt = entityToPlayer_.find(entityId);
-            if (idIt != entityToPlayer_.end())
+                
+            if (includePlayers)
             {
-                ps.playerId = idIt->second;
+                PlayerState ps;
+                ps.frame = frame;
+                auto idIt = entityToPlayer_.find(entityId);
+                if (idIt != entityToPlayer_.end())
+                {
+                    ps.playerId = idIt->second;
+                }
+                ps.x = entity.getX();
+                ps.y = entity.getY();
+                ps.vx = entity.getVelocityX();
+                ps.vy = entity.getVelocityY();
+                ps.jumping = entity.isJumping();
+                snap.players.push_back(ps);
             }
-            ps.x = entity.getX();
-            ps.y = entity.getY();
-            ps.vx = entity.getVelocityX();
-            ps.vy = entity.getVelocityY();
-            ps.jumping = entity.isJumping();
-            snap.players.push_back(ps);
         }
         else
         {
@@ -313,7 +317,7 @@ SimulationSnapshot Simulation::snapshot(std::uint64_t frame) const
             es.y = entity.getY();
             es.vx = entity.getVelocityX();
             es.vy = entity.getVelocityY();
-            es.disabled = entity.isDisabled();
+            es.disabled = entity.isDisabled();            
             snap.environment.push_back(es);
         }
     }

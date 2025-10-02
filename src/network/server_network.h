@@ -5,6 +5,7 @@
 #include <thread>
 #include <future>
 #include <vector>
+#include <string>
 
 #include "zmq_context.h"
 #include "../engine/net_types.h"
@@ -24,6 +25,7 @@ public:
     void stop();
 
     void broadcastSnapshot(const SimulationSnapshot& snapshot);
+    void setP2PMode(bool enabled) { p2pMode_ = enabled; }
     bool pollCommand(PlayerCommand& outCommand);
 
 private:
@@ -37,6 +39,7 @@ private:
     std::thread handshakeThread_;
     std::vector<std::thread> clientHandlerThreads_;
     std::atomic<bool> running_;
+    std::atomic<bool> p2pMode_{false};
     std::atomic<std::uint32_t> nextPlayerId_{1};
 
     CommandQueue incomingCommands_;

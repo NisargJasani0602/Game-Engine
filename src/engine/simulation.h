@@ -4,6 +4,7 @@
 #include <unordered_map>
 #include <vector>
 #include <functional>
+#include <functional>
 
 #include "world.h"
 #include "physics.h"
@@ -34,7 +35,8 @@ public:
     Entity* addEntity(const Entity& entity);
 
     void update(double fixedStepSeconds, std::uint64_t frame, bool paused);
-    SimulationSnapshot snapshot(std::uint64_t frame) const;
+    // SimulationSnapshot snapshot(std::uint64_t frame) const;
+     SimulationSnapshot snapshot(std::uint64_t frame, bool includePlayers = true) const;
     void applySnapshot(const SimulationSnapshot& snapshot, bool includePlayers);
 
     PlayerId registerPlayer(Entity* entity, PlayerId preferred = {});

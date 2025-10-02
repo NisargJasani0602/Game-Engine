@@ -13,7 +13,7 @@ int main(int argc, char** argv)
     for (int i = 1; i < argc; ++i)
     {
         std::string arg = argv[i];
-        if (arg == "--env-only" || arg == "--no-player-updates")
+        if (arg == "--p2p")
         {
             server.setBroadcastPlayers(false);
         }

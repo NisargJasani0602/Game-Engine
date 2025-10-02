@@ -72,7 +72,7 @@ void ServerApp::tick()
         accumulator_ -= currentStep;
         ++frame_;
         simulation_.update(currentStep, frame_, false);
-        SimulationSnapshot snap = simulation_.snapshot(frame_);
+        SimulationSnapshot snap = simulation_.snapshot(frame_, broadcastPlayers_);
         if (!broadcastPlayers_)
         {
             snap.players.clear();
