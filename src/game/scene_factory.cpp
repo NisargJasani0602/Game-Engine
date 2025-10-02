@@ -31,6 +31,7 @@ struct SceneAssets
     SDL_Texture* movingPlatform2 = nullptr;
     SDL_Texture* drone = nullptr;
     SDL_Texture* player = nullptr;
+    SDL_Texture* coin = nullptr;
 };
 
 static SDL_Texture* loadTexture(SDL_Renderer* renderer, const char* path)
@@ -166,6 +167,36 @@ void populateEnvironmentEntities(Simulation& simulation, const SceneAssets& asse
         });
     }
     simulation.addEntity(movingPlatform2);
+
+    // Coins: lightweight collectibles that disappear on contact
+    // Detect size from texture or file; support sprite sheet with 10 columns
+    auto coinImageDims = imageDimensionsFromFile("media/coin.png", 32.0f, 32.0f);
+    auto coinTexDims = assets.coin ? textureDimensions(assets.coin, coinImageDims.width, coinImageDims.height)
+                                   : coinImageDims;
+    const float coinFrameCols = 10.0f; // expected columns in sprite sheet
+    const float coinFrameW = coinTexDims.width / coinFrameCols;
+    const float coinFrameH = coinTexDims.height;
+
+    auto makeCoin = [&](float x, float y) {
+        // Non-controllable, movable, affected by gravity; collidable so it can be collected
+        Entity coin(
+            "Coin", x, y,
+            coinFrameW, coinFrameH,
+            /*vx*/0.0f, /*vy*/0.0f, /*ax*/0.0f, /*ay*/0.0f,
+            /*isMovable*/true, /*isControllable*/false,
+            /*isEnemy*/false, /*isPlatform*/false, /*isCollidable*/true,
+            /*texture*/assets.coin,
+            /*frames*/10, /*rows*/1, /*animDelay*/10,
+            /*scale*/0.2f, /*isAffectedByGravity*/true,
+            [](Entity& self){ self.isCollidable(false); self.setDisabled(true); }
+        );
+        return coin;
+    };
+
+    // Place a few coins at fixed positions
+    simulation.addEntity(makeCoin(200.0f, 600.0f));
+    simulation.addEntity(makeCoin(550.0f, 600.0f));
+    simulation.addEntity(makeCoin(900.0f, 600.0f));
 }
 
 Entity* createPlayerEntity(Simulation& simulation, const SceneAssets& assets)
@@ -198,6 +229,7 @@ Entity* populateClientScene(Simulation& simulation, SDL_Renderer* renderer)
     assets.movingPlatform = loadTexture(renderer, "media/wilderkin_platform_basicground_idle.png");
     assets.movingPlatform1 = loadTexture(renderer, "media/wilderkin_platform_basicground_idle.png");
     assets.movingPlatform2 = loadTexture(renderer, "media/wilderkin_platform_basicground_idle.png");
+    assets.coin = loadTexture(renderer, "media/coin.png");
     assets.player = loadTexture(renderer, "media/darkworld_character_cainhurst_right.png");
 
     populateEnvironmentEntities(simulation, assets, false);

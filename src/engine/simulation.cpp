@@ -281,13 +281,12 @@ SimulationSnapshot Simulation::snapshot(std::uint64_t frame) const
 
     for (const auto& entity : world_.entities())
     {
-        if (entity.isDisabled())
-            continue;
-
         const World::EntityId entityId = world_.idForEntity(&entity);
 
         if (entity.isControllable())
         {
+            if (entity.isDisabled())
+                continue;
             PlayerState ps;
             ps.frame = frame;
             auto idIt = entityToPlayer_.find(entityId);
@@ -314,6 +313,7 @@ SimulationSnapshot Simulation::snapshot(std::uint64_t frame) const
             es.y = entity.getY();
             es.vx = entity.getVelocityX();
             es.vy = entity.getVelocityY();
+            es.disabled = entity.isDisabled();
             snap.environment.push_back(es);
         }
     }
@@ -364,5 +364,10 @@ void Simulation::applySnapshot(const SimulationSnapshot& snapshot, bool includeP
         entity->setY(envState.y);
         entity->setVelocityX(envState.vx);
         entity->setVelocityY(envState.vy);
+        if (envState.disabled)
+        {
+            entity->setDisabled(true);
+            entity->isCollidable(false);
+        }
     }
 }

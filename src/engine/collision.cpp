@@ -127,8 +127,16 @@ inline bool wouldCollideWithAny(const CollisionSystem& system,
                 eventBus->emit(EventBus::EventType::PlayerOnPlatform, *moving, other);
             }
         }
-
-        other.getUpdateFunction()(other); // Call on-collision update function
+        // Always allow local jump reset on platform contact so clients can re-jump in replica mode
+        if (moving->isControllable() && other.isPlatform())
+        {
+            moving->setJumping(false);
+        }
+        // Only invoke other's update hook when running under authority (eventBus non-null)
+        if (eventBus)
+        {
+            other.getUpdateFunction()(other);
+        }
 
         collided = true;
         if (outMaxPenX && dirX != 0.0f) {

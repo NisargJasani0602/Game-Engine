@@ -201,6 +201,15 @@ void Engine::run()
                         }
                     }
                     peerNetwork_.publish(ps);
+
+                    // Also forward inputs/state to the server so authority can process collisions (e.g., coin collection)
+                    if (clientNetwork_)
+                    {
+                        PlayerCommand netCmd = clientApp_.captureCommand(lastCommandFrameSent + 1);
+                        netCmd.type = CommandType::Input;
+                        netCmd.playerId = localPlayerId_;
+                        (void)clientNetwork_->sendCommand(netCmd);
+                    }
                 }
             }
             else if (clientNetwork_)
