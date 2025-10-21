@@ -1,72 +1,111 @@
 #include "entity.h"
 
-Entity::Entity(std::string name, float x, float y, float width, float height, SDL_Texture *texture, int frameColumnCount, int frameRowCount, int animationDelay, bool isAffectedByGravity, bool isEnemy, bool isPlatform, const std::function<void(Entity &)> &updateFunction)
-    : name_(name),
-      x_(x),
-      y_(y),
-      width_(width),
-      height_(height),
-      velocityX_(0.0f),
-      velocityY_(0.0f),
-      accelerationX_(0.0f),
-      accelerationY_(0.0f),
-      isMovable_(false),
-      isControllable_(false),
-      isEnemy_(isEnemy),
-      isJumping_(false),
-      isReset_(false),
-      isPlatform_(isPlatform),
-      isDisabled_(false),
-      isCollidable_(true),
-      texture_(texture),
-      frameColumnCount_(frameColumnCount),
-      frameRowCount_(frameRowCount),
-      currentFrameRow_(0),
-      currentFrameColumn_(0),
-      animationDelay_(animationDelay),
-      scale_(1.0f),
-      isAffectedByGravity(isAffectedByGravity),
-      updateFunction_(updateFunction),
-      pathVectors_(),
-      nextPathVectorIndex_(-1),
-      pathVectorUpdatesRemaining_(0),
-      inputCommand_()
-{}
+#include <utility>
 
-Entity::Entity(std::string name, float x, float y, float width, float height, float velocityX, float velocityY, float accelerationX,
-               float accelerationY, bool isMovable, bool isControllable, bool isEnemy, bool isPlatform, bool isCollidable, SDL_Texture *texture, int frameColumnCount,
-               int frameRowCount, int animationDelay, float scale, bool isAffectedByGravity, const std::function<void(Entity &)> &updateFunction)
-    : name_(name),
-      x_(x),
-      y_(y),
-      width_(width),
-      height_(height),
-      velocityX_(velocityX),
-      velocityY_(velocityY),
-      accelerationX_(accelerationX),
-      accelerationY_(accelerationY),
-      isMovable_(isMovable),
-      isControllable_(isControllable),
-      isEnemy_(isEnemy),
-      isJumping_(false),
-      isReset_(false),
-      isPlatform_(isPlatform),
-      isCollidable_(isCollidable),
-      isDisabled_(false),
-      texture_(texture),
-      frameColumnCount_(frameColumnCount),
-      frameRowCount_(frameRowCount),
-      currentFrameRow_(0),
-      currentFrameColumn_(0),
-      animationDelay_(animationDelay),
-      scale_(scale),
-      isAffectedByGravity(isAffectedByGravity),
-      updateFunction_(updateFunction),
-      pathVectors_(),
-      nextPathVectorIndex_(-1),
-      pathVectorUpdatesRemaining_(0),
-      inputCommand_()
-{}
+namespace
+{
+constexpr float kDefaultScale = 1.0f;
+}
+
+Entity::Entity(std::string name,
+               float x,
+               float y,
+               float width,
+               float height,
+               SDL_Texture *texture,
+               int frameColumnCount,
+               int frameRowCount,
+               int animationDelay,
+               bool isAffectedByGravity,
+               bool isEnemy,
+               bool isPlatform,
+               const std::function<void(Entity &)> &updateFunction)
+    : name_(std::move(name))
+    , texture_(texture)
+    , frameColumnCount_(frameColumnCount)
+    , frameRowCount_(frameRowCount)
+    , currentFrameRow_(0)
+    , currentFrameColumn_(0)
+    , animationDelay_(animationDelay)
+    , updateFunction_(updateFunction)
+    , pathVectors_()
+    , nextPathVectorIndex_(-1)
+    , pathVectorUpdatesRemaining_(0)
+    , inputCommand_()
+{
+    initializeComponentState(x,
+                             y,
+                             width,
+                             height,
+                             0.0f,
+                             0.0f,
+                             0.0f,
+                             0.0f,
+                             false,
+                             false,
+                             isEnemy,
+                             isPlatform,
+                             true,
+                             isAffectedByGravity,
+                             false,
+                             false,
+                             false,
+                             kDefaultScale);
+}
+
+Entity::Entity(std::string name,
+               float x,
+               float y,
+               float width,
+               float height,
+               float velocityX,
+               float velocityY,
+               float accelerationX,
+               float accelerationY,
+               bool isMovable,
+               bool isControllable,
+               bool isEnemy,
+               bool isPlatform,
+               bool isCollidable,
+               SDL_Texture *texture,
+               int frameColumnCount,
+               int frameRowCount,
+               int animationDelay,
+               float scale,
+               bool isAffectedByGravity,
+               const std::function<void(Entity &)> &updateFunction)
+    : name_(std::move(name))
+    , texture_(texture)
+    , frameColumnCount_(frameColumnCount)
+    , frameRowCount_(frameRowCount)
+    , currentFrameRow_(0)
+    , currentFrameColumn_(0)
+    , animationDelay_(animationDelay)
+    , updateFunction_(updateFunction)
+    , pathVectors_()
+    , nextPathVectorIndex_(-1)
+    , pathVectorUpdatesRemaining_(0)
+    , inputCommand_()
+{
+    initializeComponentState(x,
+                             y,
+                             width,
+                             height,
+                             velocityX,
+                             velocityY,
+                             accelerationX,
+                             accelerationY,
+                             isMovable,
+                             isControllable,
+                             isEnemy,
+                             isPlatform,
+                             isCollidable,
+                             isAffectedByGravity,
+                             false,
+                             false,
+                             false,
+                             scale);
+}
 
 std::string Entity::getName() const
 {
@@ -75,87 +114,87 @@ std::string Entity::getName() const
 
 float Entity::getX() const
 {
-    return x_;
+    return positionComponent().x;
 }
 
 float Entity::getY() const
 {
-    return y_;
+    return positionComponent().y;
 }
 
 float Entity::getWidth() const
 {
-    return width_;
+    return boundsComponent().w;
 }
 
 float Entity::getHeight() const
 {
-    return height_;
+    return boundsComponent().h;
 }
 
 float Entity::getVelocityX() const
 {
-    return velocityX_;
+    return velocityComponent().x;
 }
 
 float Entity::getVelocityY() const
 {
-    return velocityY_;
+    return velocityComponent().y;
 }
 
 float Entity::getAccelerationX() const
 {
-    return accelerationX_;
+    return accelerationComponent().x;
 }
 
 float Entity::getAccelerationY() const
 {
-    return accelerationY_;
+    return accelerationComponent().y;
 }
 
 bool Entity::isMovable() const
 {
-    return isMovable_;
+    return boolComponent("moveable", false);
 }
 
 bool Entity::isControllable() const
 {
-    return isControllable_;
+    return boolComponent("controllable", false);
 }
 
 bool Entity::isEnemy() const
 {
-    return isEnemy_;
+    return boolComponent("enemy", false);
 }
 
 bool Entity::isJumping() const
 {
-    return isJumping_;
-}
-
-bool Entity::isPlatform() const
-{
-    return isPlatform_;
+    return boolComponent("jumping", false);
 }
 
 bool Entity::isReset() const
 {
-    return isReset_;
+    return boolComponent("reset", false);
+}
+
+bool Entity::isPlatform() const
+{
+    return boolComponent("platform", false);
 }
 
 bool Entity::isCollidable() const
 {
-    return isCollidable_;
+    return boolComponent("collidable", true);
 }
 
 bool Entity::isDisabled() const
 {
-    return isDisabled_;
+    return boolComponent("disabled", false);
 }
 
 bool Entity::getisAffectedByGravity() const
 {
-    return isAffectedByGravity;
+    return boolComponent("affected_by_gravity", true);
 }
 
 SDL_Texture *Entity::getTexture() const
@@ -188,74 +227,101 @@ int Entity::getAnimationDelay() const
     return animationDelay_;
 }
 
-float Entity::getScale() const
-{
-    return scale_;
-}
-
 std::function<void(Entity &)> Entity::getUpdateFunction() const
 {
     return updateFunction_;
 }
 
-const std::vector<Entity::PathVector> &Entity::getPathVectors() const { return pathVectors_; }
-int Entity::getNextPathVectorIndex() const { return nextPathVectorIndex_; }
-int Entity::getPathVectorUpdatesRemaining() const { return pathVectorUpdatesRemaining_; }
-bool Entity::hasPathVectors() const { return !pathVectors_.empty() && nextPathVectorIndex_ >= 0 && nextPathVectorIndex_ < (int)pathVectors_.size(); }
+float Entity::getScale() const
+{
+    return floatComponent("scale", kDefaultScale);
+}
+
+const std::vector<Entity::PathVector> &Entity::getPathVectors() const
+{
+    return pathVectors_;
+}
+
+int Entity::getNextPathVectorIndex() const
+{
+    return nextPathVectorIndex_;
+}
+
+int Entity::getPathVectorUpdatesRemaining() const
+{
+    return pathVectorUpdatesRemaining_;
+}
+
+bool Entity::hasPathVectors() const
+{
+    return !pathVectors_.empty();
+}
 
 const Entity::InputCommand& Entity::getInputCommand() const
 {
     return inputCommand_;
 }
 
-void Entity::setInputCommand(const InputCommand& command)
-{
-    inputCommand_ = command;
-}
-
 void Entity::setName(const std::string &name)
 {
     name_ = name;
+    assignRaw("name", name_);
 }
 
 void Entity::setX(float x)
 {
-    x_ = x;
+    SDL_FPoint pos = positionComponent();
+    pos.x = x;
+    setComponent("position", pos);
 }
 
 void Entity::setY(float y)
 {
-    y_ = y;
+    SDL_FPoint pos = positionComponent();
+    pos.y = y;
+    setComponent("position", pos);
 }
 
 void Entity::setWidth(float width)
 {
-    width_ = width;
+    SDL_FRect rect = boundsComponent();
+    rect.w = width;
+    setComponent("bounds", rect);
 }
 
 void Entity::setHeight(float height)
 {
-    height_ = height;
+    SDL_FRect rect = boundsComponent();
+    rect.h = height;
+    setComponent("bounds", rect);
 }
 
 void Entity::setVelocityX(float velocityX)
 {
-    velocityX_ = velocityX;
+    SDL_FPoint vel = velocityComponent();
+    vel.x = velocityX;
+    setComponent("velocity", vel);
 }
 
 void Entity::setVelocityY(float velocityY)
 {
-    velocityY_ = velocityY;
+    SDL_FPoint vel = velocityComponent();
+    vel.y = velocityY;
+    setComponent("velocity", vel);
 }
 
 void Entity::setAccelerationX(float accelerationX)
 {
-    accelerationX_ = accelerationX;
+    SDL_FPoint acc = accelerationComponent();
+    acc.x = accelerationX;
+    setComponent("acceleration", acc);
 }
 
 void Entity::setAccelerationY(float accelerationY)
 {
-    accelerationY_ = accelerationY;
+    SDL_FPoint acc = accelerationComponent();
+    acc.y = accelerationY;
+    setComponent("acceleration", acc);
 }
 
 void Entity::setTexture(SDL_Texture *texture)
@@ -265,47 +331,47 @@ void Entity::setTexture(SDL_Texture *texture)
 
 void Entity::setMovable(bool isMovable)
 {
-    isMovable_ = isMovable;
+    setComponent("moveable", isMovable);
 }
 
 void Entity::setControllable(bool isControllable)
 {
-    isControllable_ = isControllable;
-}
-
-void Entity::setEnemy(bool val)
-{
-    isEnemy_ = val;
-}
-
-void Entity::setJumping(bool val)
-{
-    isJumping_ = val;
-}
-
-void Entity::setReset(bool val)
-{
-    isReset_ = val;
-}
-
-void Entity::isPlatform(bool val)
-{
-    isPlatform_ = val;
-}
-
-void Entity::isCollidable(bool val)
-{
-    isCollidable_ = val;
+    setComponent("controllable", isControllable);
 }
 
 void Entity::setisAffectedByGravity(bool val)
 {
-    isAffectedByGravity = val;
+    setComponent("affected_by_gravity", val);
 }
 
 void Entity::setDisabled(bool val)
 {
-    isDisabled_ = val;
+    setComponent("disabled", val);
+}
+
+void Entity::setEnemy(bool val)
+{
+    setComponent("enemy", val);
+}
+
+void Entity::setJumping(bool val)
+{
+    setComponent("jumping", val);
+}
+
+void Entity::setReset(bool val)
+{
+    setComponent("reset", val);
+}
+
+void Entity::isPlatform(bool val)
+{
+    setComponent("platform", val);
+}
+
+void Entity::isCollidable(bool val)
+{
+    setComponent("collidable", val);
 }
 
 void Entity::setFrameColumnCount(int frameColumnCount)
@@ -333,14 +399,14 @@ void Entity::setAnimationDelay(int animationDelay)
     animationDelay_ = animationDelay;
 }
 
-void Entity::setScale(float scale)
-{
-    scale_ = scale;
-}
-
 void Entity::setUpdateFunction(const std::function<void(Entity &)> &updateFunction)
 {
     updateFunction_ = updateFunction;
+}
+
+void Entity::setScale(float scale)
+{
+    setComponent("scale", scale);
 }
 
 void Entity::setPathVectors(const std::vector<PathVector> &vectors)
@@ -358,8 +424,20 @@ void Entity::setPathVectors(const std::vector<PathVector> &vectors)
     }
 }
 
-void Entity::setNextPathVectorIndex(int index) { nextPathVectorIndex_ = index; }
-void Entity::setPathVectorUpdatesRemaining(int updates) { pathVectorUpdatesRemaining_ = updates; }
+void Entity::setNextPathVectorIndex(int index)
+{
+    nextPathVectorIndex_ = index;
+}
+
+void Entity::setPathVectorUpdatesRemaining(int updates)
+{
+    pathVectorUpdatesRemaining_ = updates;
+}
+
+void Entity::setInputCommand(const InputCommand& command)
+{
+    inputCommand_ = command;
+}
 
 void Entity::update()
 {
@@ -367,4 +445,167 @@ void Entity::update()
     {
         updateFunction_(*this);
     }
+}
+
+void Entity::setComponent(const std::string& key, component::Value value)
+{
+    if (key == "position")
+    {
+        if (const auto* pos = std::get_if<SDL_FPoint>(&value))
+        {
+            SDL_FRect rect = boundsComponent();
+            rect.x = pos->x;
+            rect.y = pos->y;
+            assignRaw("bounds", rect);
+        }
+        assignRaw(key, std::move(value));
+        return;
+    }
+
+    if (key == "bounds")
+    {
+        if (const auto* rect = std::get_if<SDL_FRect>(&value))
+        {
+            assignRaw("position", SDL_FPoint{rect->x, rect->y});
+        }
+        assignRaw(key, std::move(value));
+        return;
+    }
+
+    if (key == "name")
+    {
+        if (const auto* name = std::get_if<std::string>(&value))
+        {
+            name_ = *name;
+        }
+        assignRaw(key, std::move(value));
+        return;
+    }
+
+    assignRaw(key, std::move(value));
+}
+
+bool Entity::hasComponent(const std::string& key) const
+{
+    return components_.find(key) != components_.end();
+}
+
+const component::Value* Entity::componentValue(const std::string& key) const
+{
+    auto it = components_.find(key);
+    if (it == components_.end())
+    {
+        return nullptr;
+    }
+    return &it->second;
+}
+
+component::Value* Entity::componentValue(const std::string& key)
+{
+    auto it = components_.find(key);
+    if (it == components_.end())
+    {
+        return nullptr;
+    }
+    return &it->second;
+}
+
+void Entity::removeComponent(const std::string& key)
+{
+    components_.erase(key);
+}
+
+void Entity::initializeComponentState(float x,
+                                      float y,
+                                      float width,
+                                      float height,
+                                      float velocityX,
+                                      float velocityY,
+                                      float accelerationX,
+                                      float accelerationY,
+                                      bool movable,
+                                      bool controllable,
+                                      bool enemy,
+                                      bool platform,
+                                      bool collidable,
+                                      bool affectedByGravity,
+                                      bool disabled,
+                                      bool jumping,
+                                      bool reset,
+                                      float scale)
+{
+    assignRaw("name", name_);
+    assignRaw("position", SDL_FPoint{x, y});
+    assignRaw("bounds", SDL_FRect{x, y, width, height});
+    assignRaw("velocity", SDL_FPoint{velocityX, velocityY});
+    assignRaw("acceleration", SDL_FPoint{accelerationX, accelerationY});
+    assignRaw("moveable", movable);
+    assignRaw("controllable", controllable);
+    assignRaw("enemy", enemy);
+    assignRaw("platform", platform);
+    assignRaw("collidable", collidable);
+    assignRaw("disabled", disabled);
+    assignRaw("jumping", jumping);
+    assignRaw("reset", reset);
+    assignRaw("affected_by_gravity", affectedByGravity);
+    assignRaw("scale", scale);
+}
+
+SDL_FPoint Entity::positionComponent() const
+{
+    if (const auto* pos = component<SDL_FPoint>("position"))
+    {
+        return *pos;
+    }
+    if (const auto* rect = component<SDL_FRect>("bounds"))
+    {
+        return SDL_FPoint{rect->x, rect->y};
+    }
+    return SDL_FPoint{0.0f, 0.0f};
+}
+
+SDL_FRect Entity::boundsComponent() const
+{
+    if (const auto* rect = component<SDL_FRect>("bounds"))
+    {
+        return *rect;
+    }
+    SDL_FPoint pos = positionComponent();
+    return SDL_FRect{pos.x, pos.y, 0.0f, 0.0f};
+}
+
+SDL_FPoint Entity::velocityComponent() const
+{
+    if (const auto* vel = component<SDL_FPoint>("velocity"))
+    {
+        return *vel;
+    }
+    return SDL_FPoint{0.0f, 0.0f};
+}
+
+SDL_FPoint Entity::accelerationComponent() const
+{
+    if (const auto* acc = component<SDL_FPoint>("acceleration"))
+    {
+        return *acc;
+    }
+    return SDL_FPoint{0.0f, 0.0f};
+}
+
+bool Entity::boolComponent(const std::string& key, bool defaultValue) const
+{
+    if (const auto* value = component<bool>(key))
+    {
+        return *value;
+    }
+    return defaultValue;
+}
+
+float Entity::floatComponent(const std::string& key, float defaultValue) const
+{
+    if (const auto* value = component<float>(key))
+    {
+        return *value;
+    }
+    return defaultValue;
 }

@@ -90,6 +90,10 @@ PlayerId Simulation::registerPlayer(Entity* entity, PlayerId preferred)
 
     playerToEntity_[assigned.value] = entityId;
     entityToPlayer_[entityId] = assigned;
+    if (entity->componentValue("player_id") == nullptr)
+    {
+        entity->setComponent("player_id", static_cast<std::uint32_t>(assigned.value));
+    }
     return assigned;
 }
 
@@ -334,6 +338,7 @@ void Simulation::applySnapshot(const SimulationSnapshot& snapshot, bool includeP
             entity->setVelocityX(playerState.vx);
             entity->setVelocityY(playerState.vy);
             entity->setJumping(playerState.jumping);
+            entity->setScale(playerState.scale);
         }
     }
 
@@ -360,6 +365,7 @@ void Simulation::applySnapshot(const SimulationSnapshot& snapshot, bool includeP
             entity->setDisabled(true);
             entity->isCollidable(false);
         }
+        entity->setScale(envState.scale);
     }
 
     for (const auto& removedId : snapshot.disconnectedPlayers)
@@ -400,6 +406,7 @@ SimulationSnapshot Simulation::snapshot(std::uint64_t frame, bool includePlayers
                 ps.vx = entity.getVelocityX();
                 ps.vy = entity.getVelocityY();
                 ps.jumping = entity.isJumping();
+                ps.scale = entity.getScale();
                 snap.players.push_back(ps);
             }
         }
@@ -416,6 +423,7 @@ SimulationSnapshot Simulation::snapshot(std::uint64_t frame, bool includePlayers
             es.vx = entity.getVelocityX();
             es.vy = entity.getVelocityY();
             es.disabled = entity.isDisabled();            
+            es.scale = entity.getScale();
             snap.environment.push_back(es);
         }
     }

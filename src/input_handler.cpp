@@ -91,6 +91,22 @@ static void applyMovement(Entity* ent, const input_handler::KeyMap& km)
 
     ent->setInputCommand(cmd);
 
+    bool allowMovement = ent->isMovable();
+    if (const bool* moveableFlag = ent->component<bool>("moveable"))
+    {
+        allowMovement = *moveableFlag;
+    }
+
+    if (!allowMovement)
+    {
+        ent->setVelocityX(0.0f);
+        if (!ent->getisAffectedByGravity())
+        {
+            ent->setVelocityY(0.0f);
+        }
+        return;
+    }
+
     float vx = 0.0f;
     if (cmd.moveLeft && !cmd.moveRight)  vx = -gMoveSpeed;
     if (cmd.moveRight && !cmd.moveLeft)  vx =  gMoveSpeed;

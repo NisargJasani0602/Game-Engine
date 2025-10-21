@@ -1,6 +1,7 @@
 #include "scene_factory.h"
 
 #include <SDL3_image/SDL_image.h>
+#include <cstdint>
 #include <string>
 
 namespace scene
@@ -186,6 +187,8 @@ void populateEnvironmentEntities(Simulation& simulation, const SceneAssets& asse
             0.2f, true,
             [](Entity& self){ self.isCollidable(false); self.setDisabled(true); }
         );
+        coin.setComponent("collectible", true);
+        coin.setComponent("value", static_cast<std::uint32_t>(1));
         return coin;
     };
 
@@ -211,6 +214,8 @@ Entity* createPlayerEntity(Simulation& simulation, const SceneAssets& assets)
                   playerFrameWidth, playerFrameHeight,
                   0, 0, 0, 0, true, true, false, false, true, assets.player,
                   4, 1, 20, 1.5f, true, [](Entity&){});
+    player.setComponent("role", std::string("player"));
+    player.setComponent("moveable", true);
     return simulation.addEntity(player);
 }
 
@@ -256,10 +261,13 @@ Entity* spawnServerPlayer(Simulation& simulation, PlayerId preferred)
                    4,  1,  20,
                    1.5f,  true,
                   [](Entity&){});
+    player.setComponent("role", std::string("server_player"));
+    player.setComponent("moveable", true);
 
     Entity* added = simulation.addEntity(player);
     if (added)
     {
+        added->setScale(1.5f);
         simulation.registerPlayer(added, preferred);
     }
     return added;
@@ -289,6 +297,7 @@ Entity* spawnClientRemotePlayer(Simulation& simulation, SDL_Renderer* renderer, 
                   playerFrameHeight,
                   0, 0, 0, 0, true, false, false, false, true, assets.player,
                   4, 1, 20, 1.5f, false, [](Entity&){});
+    remote.setComponent("role", std::string("remote_player"));
     Entity* entity = simulation.addEntity(remote);
     if (entity)
     {

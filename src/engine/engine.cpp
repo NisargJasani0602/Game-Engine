@@ -189,6 +189,7 @@ void Engine::run()
                     ps.vx = ent->getVelocityX();
                     ps.vy = ent->getVelocityY();
                     ps.jumping = ent->isJumping();
+                    ps.scale = ent->getScale();
 
                     if (!p2pPublishBind_.empty())
                     {

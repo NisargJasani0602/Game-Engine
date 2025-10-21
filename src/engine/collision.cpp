@@ -15,7 +15,20 @@ inline bool wouldCollideWithAny(const CollisionSystem& system,
                                 EventBus* eventBus = nullptr);
 
 static inline SDL_FRect makeRect(const Entity &e) {
-    return SDL_FRect{ e.getX(), e.getY(), e.getWidth() * e.getScale(), e.getHeight() * e.getScale() };
+    if (const SDL_FRect* bounds = e.component<SDL_FRect>("bounds")) {
+        float scale = e.getScale();
+        if (const float* compScale = e.component<float>("scale"))
+        {
+            scale = *compScale;
+        }
+        return SDL_FRect{bounds->x, bounds->y, bounds->w * scale, bounds->h * scale};
+    }
+    float scale = e.getScale();
+    if (const float* compScale = e.component<float>("scale"))
+    {
+        scale = *compScale;
+    }
+    return SDL_FRect{ e.getX(), e.getY(), e.getWidth() * scale, e.getHeight() * scale };
 }
 
 void CollisionSystem::resolve(Entity& e, std::vector<Entity>& entities,
@@ -23,8 +36,14 @@ void CollisionSystem::resolve(Entity& e, std::vector<Entity>& entities,
                               EventBus* eventBus) const {
     float x = e.getX();
     float y = e.getY();
-    const float prevVx = e.getVelocityX();
-    const float prevVy = e.getVelocityY();
+    float prevVx = e.getVelocityX();
+    float prevVy = e.getVelocityY();
+
+    if (const SDL_FPoint* velComp = e.component<SDL_FPoint>("velocity"))
+    {
+        prevVx = velComp->x;
+        prevVy = velComp->y;
+    }
 
     float dx = targetX - x;
     const float dirX = (dx > 0.0f) ? 1.0f : (dx < 0.0f ? -1.0f : 0.0f);

@@ -44,9 +44,32 @@ void RenderSystem::render(const std::vector<Entity>& entities, bool paused)
                       e.getCurrentFrameRow() * e.getHeight(),
                       e.getWidth(),
                       e.getHeight()};
+        if (const SDL_FRect* spriteFrame = e.component<SDL_FRect>("sprite_frame"))
+        {
+            src = *spriteFrame;
+        }
 
-        const float scale = e.getScale();
+        float scale = e.getScale();
+        if (const float* compScale = e.component<float>("scale"))
+        {
+            scale = *compScale;
+        }
+
         SDL_FRect dst{e.getX(), e.getY(), e.getWidth() * scale, e.getHeight() * scale};
+        if (const SDL_FRect* renderBounds = e.component<SDL_FRect>("render_bounds"))
+        {
+            dst = *renderBounds;
+        }
+        else
+        {
+            if (const SDL_FRect* boundsComp = e.component<SDL_FRect>("bounds"))
+            {
+                dst.x = boundsComp->x;
+                dst.y = boundsComp->y;
+                dst.w = boundsComp->w * scale;
+                dst.h = boundsComp->h * scale;
+            }
+        }
 
         if (SDL_Texture* tex = e.getTexture())
         {
@@ -55,7 +78,11 @@ void RenderSystem::render(const std::vector<Entity>& entities, bool paused)
         else
         {
             SDL_SetRenderDrawBlendMode(renderer_, SDL_BLENDMODE_BLEND);
-            if (e.isControllable())
+            if (const SDL_Color* colorComp = e.component<SDL_Color>("debug_color"))
+            {
+                SDL_SetRenderDrawColor(renderer_, colorComp->r, colorComp->g, colorComp->b, colorComp->a);
+            }
+            else if (e.isControllable())
             {
                 SDL_SetRenderDrawColor(renderer_, 80, 220, 120, 255);
             }

@@ -4,8 +4,11 @@
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
 #include <functional>
-#include <vector>
+#include <utility>
 #include <string>
+#include <vector>
+
+#include "../component/component.h"
 
 class Entity
 {
@@ -101,30 +104,46 @@ public:
 
     void update();
 
+    void setComponent(const std::string& key, component::Value value);
+    bool hasComponent(const std::string& key) const;
+    const component::Value* componentValue(const std::string& key) const;
+    component::Value* componentValue(const std::string& key);
+
+    template <typename T>
+    const T* component(const std::string& key) const
+    {
+        return component::get<T>(components_, key);
+    }
+
+    template <typename T>
+    T* component(const std::string& key)
+    {
+        return component::get<T>(components_, key);
+    }
+
+    void removeComponent(const std::string& key);
+    const component::Map& components() const { return components_; }
+
 private:
+    void initializeComponentState(float x, float y, float width, float height,
+                                  float velocityX, float velocityY,
+                                  float accelerationX, float accelerationY,
+                                  bool movable, bool controllable, bool enemy,
+                                  bool platform, bool collidable, bool affectedByGravity,
+                                  bool disabled, bool jumping, bool reset, float scale);
+    template <typename T>
+    void assignRaw(const std::string& key, T&& value)
+    {
+        components_.insert_or_assign(key, component::Value(std::forward<T>(value)));
+    }
+    SDL_FPoint positionComponent() const;
+    SDL_FRect boundsComponent() const;
+    SDL_FPoint velocityComponent() const;
+    SDL_FPoint accelerationComponent() const;
+    bool boolComponent(const std::string& key, bool defaultValue) const;
+    float floatComponent(const std::string& key, float defaultValue) const;
+
     std::string name_;
-
-    float x_;
-    float y_;
-
-    float width_;
-    float height_;
-
-    float velocityX_;
-    float velocityY_;
-
-    float accelerationX_;
-    float accelerationY_;
-
-    bool isMovable_;
-    bool isControllable_;
-    bool isAffectedByGravity;
-    bool isEnemy_;
-    bool isJumping_;
-    bool isReset_;
-    bool isPlatform_;
-    bool isDisabled_;
-    bool isCollidable_;
 
     SDL_Texture *texture_;
 
@@ -133,7 +152,6 @@ private:
     int currentFrameRow_;
     int currentFrameColumn_;
     int animationDelay_;
-    float scale_;
 
     std::function<void(Entity &)> updateFunction_;
 
@@ -142,6 +160,8 @@ private:
     int pathVectorUpdatesRemaining_;
 
     InputCommand inputCommand_;
+
+    component::Map components_;
 };
 
 #endif
