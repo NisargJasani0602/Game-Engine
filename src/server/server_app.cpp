@@ -61,6 +61,10 @@ void ServerApp::tick()
         {
             broadcastPlayers_ = false;
         }
+        else if (command.type == CommandType::Unregister)
+        {
+            simulation_.removePlayer(command.playerId);
+        }
         else
         {
             simulation_.commandQueue().push(command);

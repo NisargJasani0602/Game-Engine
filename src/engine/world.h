@@ -19,6 +19,7 @@ public:
     EntityId idForEntity(const Entity* entity) const;
     EntityContainer& entities();
     const EntityContainer& entities() const;
+    bool removeEntity(EntityId id);
     void clear();
 
 private:

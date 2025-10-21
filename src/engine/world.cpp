@@ -68,6 +68,29 @@ const World::EntityContainer& World::entities() const
     return entities_;
 }
 
+bool World::removeEntity(EntityId id)
+{
+    if (id >= idToIndex_.size())
+        return false;
+    EntityId index = idToIndex_[id];
+    if (index == InvalidId || index >= entities_.size())
+        return false;
+
+    const std::size_t lastIndex = entities_.size() - 1;
+    if (index != lastIndex)
+    {
+        std::swap(entities_[index], entities_[lastIndex]);
+        EntityId movedId = indexToId_[lastIndex];
+        idToIndex_[movedId] = index;
+        indexToId_[index] = movedId;
+    }
+
+    entities_.pop_back();
+    idToIndex_[id] = InvalidId;
+    indexToId_.pop_back();
+    return true;
+}
+
 void World::clear()
 {
     entities_.clear();

@@ -109,6 +109,44 @@ Entity* Simulation::entityForPlayer(PlayerId id)
     return world_.getEntity(it->second);
 }
 
+void Simulation::removePlayer(PlayerId id)
+{
+    if (id.value == 0)
+    {
+        return;
+    }
+
+    auto it = playerToEntity_.find(id.value);
+    if (it == playerToEntity_.end())
+    {
+        return;
+    }
+
+    const World::EntityId entityId = it->second;
+    playerToEntity_.erase(it);
+    entityToPlayer_.erase(entityId);
+
+    if (Entity* entity = world_.getEntity(entityId))
+    {
+        entity->setControllable(false);
+        entity->setMovable(false);
+        entity->isCollidable(false);
+        entity->setDisabled(true);
+    }
+
+    world_.removeEntity(entityId);
+
+    if (mode_ == Mode::Authority)
+    {
+        disconnectedPlayers_.push_back(id);
+    }
+
+    if (localPlayerId_.value == id.value)
+    {
+        localPlayerId_ = {};
+    }
+}
+
 Entity* Simulation::ensureEntityForPlayer(PlayerId id)
 {
     if (id.value == 0)
@@ -142,7 +180,7 @@ Entity* Simulation::ensureEntityForPlayer(PlayerId id)
         playerToEntity_[id.value] = entityId;
         entityToPlayer_[entityId] = id;
         nextPlayerId_ = std::max(nextPlayerId_, id.value + 1);
-    return &entity;
+        return &entity;
     }
 
     if (remotePlayerFactory_)
@@ -260,7 +298,7 @@ void Simulation::applyCommand(const PlayerCommand& command)
         return;
     }
 
-    Entity* entity = ensureEntityForPlayer(command.playerId);
+    Entity* entity = entityForPlayer(command.playerId);
     if (!entity)
     {
         return;
@@ -272,57 +310,6 @@ void Simulation::applyCommand(const PlayerCommand& command)
     entity->setVelocityX(command.vx);
     entity->setVelocityY(command.vy);
     entity->setJumping(command.jumping);
-}
-
-SimulationSnapshot Simulation::snapshot(std::uint64_t frame, bool includePlayers) const
-{
-    SimulationSnapshot snap;
-    snap.frame = frame;
-
-    for (const auto& entity : world_.entities())
-    {
-        const World::EntityId entityId = world_.idForEntity(&entity);
-
-        if (entity.isControllable())
-        {
-            if (entity.isDisabled())
-                continue;
-                
-            if (includePlayers)
-            {
-                PlayerState ps;
-                ps.frame = frame;
-                auto idIt = entityToPlayer_.find(entityId);
-                if (idIt != entityToPlayer_.end())
-                {
-                    ps.playerId = idIt->second;
-                }
-                ps.x = entity.getX();
-                ps.y = entity.getY();
-                ps.vx = entity.getVelocityX();
-                ps.vy = entity.getVelocityY();
-                ps.jumping = entity.isJumping();
-                snap.players.push_back(ps);
-            }
-        }
-        else
-        {
-            EnvironmentState es;
-            es.frame = frame;
-            if (entityId != World::InvalidId)
-            {
-                es.entityId = static_cast<std::uint32_t>(entityId);
-            }
-            es.x = entity.getX();
-            es.y = entity.getY();
-            es.vx = entity.getVelocityX();
-            es.vy = entity.getVelocityY();
-            es.disabled = entity.isDisabled();            
-            snap.environment.push_back(es);
-        }
-    }
-
-    return snap;
 }
 
 void Simulation::applySnapshot(const SimulationSnapshot& snapshot, bool includePlayers)
@@ -374,4 +361,67 @@ void Simulation::applySnapshot(const SimulationSnapshot& snapshot, bool includeP
             entity->isCollidable(false);
         }
     }
+
+    for (const auto& removedId : snapshot.disconnectedPlayers)
+    {
+        if (removedId.value == 0)
+        {
+            continue;
+        }
+        removePlayer(removedId);
+    }
+}
+
+SimulationSnapshot Simulation::snapshot(std::uint64_t frame, bool includePlayers) const
+{
+    SimulationSnapshot snap;
+    snap.frame = frame;
+
+    for (const auto& entity : world_.entities())
+    {
+        const World::EntityId entityId = world_.idForEntity(&entity);
+
+        if (entity.isControllable())
+        {
+            if (entity.isDisabled())
+                continue;
+
+            if (includePlayers)
+            {
+                PlayerState ps;
+                ps.frame = frame;
+                auto idIt = entityToPlayer_.find(entityId);
+                if (idIt != entityToPlayer_.end())
+                {
+                    ps.playerId = idIt->second;
+                }
+                ps.x = entity.getX();
+                ps.y = entity.getY();
+                ps.vx = entity.getVelocityX();
+                ps.vy = entity.getVelocityY();
+                ps.jumping = entity.isJumping();
+                snap.players.push_back(ps);
+            }
+        }
+        else
+        {
+            EnvironmentState es;
+            es.frame = frame;
+            if (entityId != World::InvalidId)
+            {
+                es.entityId = static_cast<std::uint32_t>(entityId);
+            }
+            es.x = entity.getX();
+            es.y = entity.getY();
+            es.vx = entity.getVelocityX();
+            es.vy = entity.getVelocityY();
+            es.disabled = entity.isDisabled();            
+            snap.environment.push_back(es);
+        }
+    }
+
+    snap.disconnectedPlayers = disconnectedPlayers_;
+    disconnectedPlayers_.clear();
+
+    return snap;
 }

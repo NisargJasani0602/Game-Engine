@@ -10,7 +10,8 @@ enum class CommandType : std::uint32_t
 {
     Register = 0,
     Input = 1,
-    PreferP2P = 2
+    PreferP2P = 2,
+    Unregister = 3
 };
 
 struct PlayerId

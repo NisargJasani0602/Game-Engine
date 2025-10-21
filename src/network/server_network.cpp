@@ -84,6 +84,13 @@ void ServerNetwork::broadcastSnapshot(const SimulationSnapshot& snapshot)
         append(&env, sizeof(EnvironmentState));
     }
 
+    std::uint32_t removedCount = static_cast<std::uint32_t>(snapshot.disconnectedPlayers.size());
+    append(&removedCount, sizeof(removedCount));
+    for (const auto& removed : snapshot.disconnectedPlayers)
+    {
+        append(&removed, sizeof(PlayerId));
+    }
+
     zmq::message_t message(buffer.size());
     if (!buffer.empty())
     {
@@ -149,6 +156,8 @@ void ServerNetwork::clientHandlerThreadFn(PlayerId playerId, std::promise<std::s
     std::string endpoint = "tcp://*:0";
     socket.bind(endpoint);
     std::string dedicatedEndpoint = socket.get(zmq::sockopt::last_endpoint);
+    socket.set(zmq::sockopt::rcvtimeo, 100);
+    socket.set(zmq::sockopt::linger, 0);
     
     endpointPromise.set_value(dedicatedEndpoint);
 
@@ -156,6 +165,10 @@ void ServerNetwork::clientHandlerThreadFn(PlayerId playerId, std::promise<std::s
 
     zmq::message_t hello_msg;
     if (!socket.recv(hello_msg, zmq::recv_flags::none)) {
+        PlayerCommand disconnect{};
+        disconnect.type = CommandType::Unregister;
+        disconnect.playerId = playerId;
+        incomingCommands_.push(disconnect);
         return;
     }
     socket.send(zmq::buffer("OK"), zmq::send_flags::none);
@@ -165,6 +178,9 @@ void ServerNetwork::clientHandlerThreadFn(PlayerId playerId, std::promise<std::s
         try
         {
             if (!socket.recv(request, zmq::recv_flags::none)) {
+                if (!running_) {
+                    break;
+                }
                 continue;
             }
         }
@@ -173,19 +189,50 @@ void ServerNetwork::clientHandlerThreadFn(PlayerId playerId, std::promise<std::s
             if (e.num() != ETERM) {
                 std::cerr << "ZMQ client " << playerId.value << " handler recv error: " << e.what() << std::endl;
             }
-            return;
+            PlayerCommand disconnect{};
+            disconnect.type = CommandType::Unregister;
+            disconnect.playerId = playerId;
+            incomingCommands_.push(disconnect);
+            break;
         }
 
         PlayerCommand command{};
+        bool shouldTerminate = false;
         if (request.size() == sizeof(PlayerCommand)) {
             std::memcpy(&command, request.data(), sizeof(PlayerCommand));
             command.playerId = playerId;
             incomingCommands_.push(command);
+            if (command.type == CommandType::Unregister) {
+                shouldTerminate = true;
+            }
         }
 
         CommandReply replyPayload{};
         replyPayload.playerId = playerId;
-        socket.send(zmq::buffer(&replyPayload, sizeof(replyPayload)), zmq::send_flags::none);
+        try
+        {
+            socket.send(zmq::buffer(&replyPayload, sizeof(replyPayload)), zmq::send_flags::none);
+        }
+        catch (const zmq::error_t& e)
+        {
+            if (e.num() != ETERM)
+            {
+                std::cerr << "ZMQ client " << playerId.value << " handler send error: " << e.what() << std::endl;
+            }
+
+            if (command.type != CommandType::Unregister)
+            {
+                PlayerCommand disconnect{};
+                disconnect.type = CommandType::Unregister;
+                disconnect.playerId = playerId;
+                incomingCommands_.push(disconnect);
+            }
+            break;
+        }
+
+        if (shouldTerminate) {
+            break;
+        }
     }
 }
 

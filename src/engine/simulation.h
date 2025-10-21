@@ -41,6 +41,7 @@ public:
 
     PlayerId registerPlayer(Entity* entity, PlayerId preferred = {});
     Entity* entityForPlayer(PlayerId id);
+    void removePlayer(PlayerId id);
     void setMode(Mode mode);
     Mode mode() const;
     void setRemotePlayerFactory(std::function<Entity*(PlayerId)> factory);
@@ -58,6 +59,7 @@ private:
     std::unordered_map<std::uint32_t, World::EntityId> playerToEntity_;
     std::unordered_map<World::EntityId, PlayerId> entityToPlayer_;
     std::uint32_t nextPlayerId_ = 1;
+    mutable std::vector<PlayerId> disconnectedPlayers_;
 
     Entity* ensureEntityForPlayer(PlayerId id);
     Mode mode_ = Mode::Authority;

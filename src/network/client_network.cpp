@@ -226,6 +226,30 @@ PlayerId ClientNetwork::connect(const std::string& commandEndpoint, const std::s
 
 void ClientNetwork::disconnect()
 {
+    if (connected_ && playerId_.value != 0 && commandSocket_.handle())
+    {
+        PlayerCommand unregister{};
+        unregister.type = CommandType::Unregister;
+        unregister.frame = 0;
+        unregister.playerId = playerId_;
+
+        zmq::message_t request(sizeof(PlayerCommand));
+        std::memcpy(request.data(), &unregister, sizeof(PlayerCommand));
+        try
+        {
+            auto sent = commandSocket_.send(request, zmq::send_flags::none);
+            if (sent)
+            {
+                zmq::message_t ack;
+                commandSocket_.recv(ack, zmq::recv_flags::none);
+            }
+        }
+        catch (const zmq::error_t& e)
+        {
+            std::cerr << "ZMQ unregister error: " << e.what() << std::endl;
+        }
+    }
+
     running_ = false;
 
     if (commandSocket_.handle())
@@ -356,6 +380,25 @@ void ClientNetwork::snapshotThreadFn()
             }
             std::memcpy(&snapshot.environment[i], data + offset, sizeof(EnvironmentState));
             offset += sizeof(EnvironmentState);
+        }
+
+        if (offset + sizeof(std::uint32_t) <= size)
+        {
+            std::uint32_t removedCount = 0;
+            std::memcpy(&removedCount, data + offset, sizeof(removedCount));
+            offset += sizeof(removedCount);
+
+            snapshot.disconnectedPlayers.resize(removedCount);
+            for (std::uint32_t i = 0; i < removedCount; ++i)
+            {
+                if (offset + sizeof(PlayerId) > size)
+                {
+                    snapshot.disconnectedPlayers.resize(i);
+                    break;
+                }
+                std::memcpy(&snapshot.disconnectedPlayers[i], data + offset, sizeof(PlayerId));
+                offset += sizeof(PlayerId);
+            }
         }
 
         {
