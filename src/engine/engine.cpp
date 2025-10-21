@@ -1,18 +1,11 @@
 #include "engine.h"
 
-#include "time/timeline.h"
-#include "../input.h"
-#include "../input_handler.h"
-#include "../network/client_network.h"
-#include "../game/scene_factory.h"
-#include <utility>
-#include <iostream>
-
 Engine::Engine()
     : window_(nullptr)
     , renderer_(nullptr)
     , renderSystem_(nullptr)
     , clientApp_(simulation_)
+    , camera(1, 1)
     , clientNetwork_(nullptr)
 {}
 
@@ -83,6 +76,7 @@ bool Engine::init(const char *title, int width, int height)
     renderSystem_.setRenderer(renderer_);
     scaler_.init(window_, renderer_, width, height, simulation_.world().entities());
     input_handler::setScalingController(&scaler_, renderer_, &simulation_.world().entities());
+    camera = Camera(width, height);
     simulation_.setRemotePlayerFactory([this](PlayerId id) {
         return scene::spawnClientRemotePlayer(simulation_, renderer_, id);
     });
@@ -240,7 +234,60 @@ void Engine::run()
             }
         }
 
-        renderSystem_.render(simulation_.world().entities(), input_handler::isPaused());
+        auto& entities = simulation_.world().entities();
+
+        Entity* cameraTarget = localPlayer_;
+        if (!cameraTarget)
+        {
+            for (auto& entity : entities)
+            {
+                if (entity.isControllable())
+                {
+                    cameraTarget = &entity;
+                    break;
+                }
+            }
+        }
+
+        if (cameraTarget)
+        {
+            auto entityWorldRect = [](const Entity& entity) {
+                SDL_FRect rect{entity.getX(), entity.getY(),
+                               entity.getWidth() * entity.getScale(),
+                               entity.getHeight() * entity.getScale()};
+
+                if (const SDL_FRect* renderBounds = entity.component<SDL_FRect>("render_bounds"))
+                {
+                    rect = *renderBounds;
+                }
+                else if (const SDL_FRect* boundsComp = entity.component<SDL_FRect>("bounds"))
+                {
+                    rect.x = boundsComp->x;
+                    rect.y = boundsComp->y;
+                    rect.w = boundsComp->w * entity.getScale();
+                    rect.h = boundsComp->h * entity.getScale();
+                }
+
+                return rect;
+            };
+
+            int worldWidth = camera.width;
+            int worldHeight = camera.height;
+
+            for (const auto& entity : entities)
+            {
+                const SDL_FRect rect = entityWorldRect(entity);
+                const float entityRight = rect.x + rect.w;
+                const float entityBottom = rect.y + rect.h;
+
+                worldWidth = std::max(worldWidth, static_cast<int>(std::ceil(entityRight)));
+                worldHeight = std::max(worldHeight, static_cast<int>(std::ceil(entityBottom)));
+            }
+
+            camera.update(*cameraTarget, worldWidth, worldHeight);
+        }
+
+        renderSystem_.render(entities, input_handler::isPaused(), camera);
 
         if (!didStep)
         {

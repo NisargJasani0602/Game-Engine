@@ -88,6 +88,14 @@ void populateEnvironmentEntities(Simulation& simulation, const SceneAssets& asse
                     1, 1, 0, false, false, true, [](Entity&){});
     simulation.addEntity(platform);
 
+    Entity platformRight("PlatformRight",
+                         platform.getX() + platformDims.width + 240.0f,
+                         platform.getY(),
+                         platformDims.width, platformDims.height,
+                         assets.platform,
+                         1, 1, 0, false, false, true, [](Entity&){});
+    simulation.addEntity(platformRight);
+
     auto droneDimsTexture = assets.drone
                             ? textureDimensions(assets.drone,
                                                kDroneWidthFallback * 8.0f,
@@ -127,6 +135,18 @@ void populateEnvironmentEntities(Simulation& simulation, const SceneAssets& asse
         });
     }
     simulation.addEntity(movingPlatform);
+
+    Entity movingPlatformVertical("movingPlatformVertical", 250.0f, 600.0f, movingDims.width, movingDims.height * 0.5f,
+                                  0, 0, 0, 0, true, false, false, true, true, assets.movingPlatform,
+                                  1, 0, 0, 0.075f, false, [](Entity&){});
+    if (withBehavior)
+    {
+        movingPlatformVertical.setPathVectors({
+            {0.0f, -25.0f, 2000},
+            {0.0f, 25.0f, 2000},
+        });
+    }
+    simulation.addEntity(movingPlatformVertical);
 
     auto movingDims1 = assets.movingPlatform1
                         ? textureDimensions(assets.movingPlatform1,

@@ -23,7 +23,7 @@ SDL_Renderer* RenderSystem::renderer() const
     return renderer_;
 }
 
-void RenderSystem::render(const std::vector<Entity>& entities, bool paused)
+void RenderSystem::render(const std::vector<Entity>& entities, bool paused, const Camera& camera)
 {
     if (!renderer_)
     {
@@ -60,16 +60,16 @@ void RenderSystem::render(const std::vector<Entity>& entities, bool paused)
         {
             dst = *renderBounds;
         }
-        else
+        else if (const SDL_FRect* boundsComp = e.component<SDL_FRect>("bounds"))
         {
-            if (const SDL_FRect* boundsComp = e.component<SDL_FRect>("bounds"))
-            {
-                dst.x = boundsComp->x;
-                dst.y = boundsComp->y;
-                dst.w = boundsComp->w * scale;
-                dst.h = boundsComp->h * scale;
-            }
+            dst.x = boundsComp->x;
+            dst.y = boundsComp->y;
+            dst.w = boundsComp->w * scale;
+            dst.h = boundsComp->h * scale;
         }
+
+        dst.x -= static_cast<float>(camera.positionX);
+        dst.y -= static_cast<float>(camera.positionY);
 
         if (SDL_Texture* tex = e.getTexture())
         {

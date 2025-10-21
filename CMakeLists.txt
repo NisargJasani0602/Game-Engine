@@ -27,6 +27,7 @@ add_library(simcore
   ./src/network/zmq_context.cpp
   ./src/network/client_network.cpp
   ./src/network/peer_network.cpp
+  ./src/engine/camera.cpp
 )
 
 target_link_libraries(simcore PRIVATE SDL3_image::SDL3_image SDL3::SDL3)

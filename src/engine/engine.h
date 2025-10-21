@@ -3,10 +3,20 @@
 
 #include "render_system.h"
 #include "simulation.h"
+#include "camera.h"
 #include "../client/client_app.h"
 #include "scaling.h"
 #include "net_types.h"
+#include "time/timeline.h"
+#include "../input.h"
+#include "../input_handler.h"
+#include "../network/client_network.h"
 #include "../network/peer_network.h"
+#include "../game/scene_factory.h"
+#include <utility>
+#include <iostream>
+#include <algorithm>
+#include <cmath>
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
 #include <SDL3_image/SDL_image.h>
@@ -25,6 +35,7 @@ private:
     Simulation simulation_;
     RenderSystem renderSystem_;
     client::ClientApp clientApp_;
+    Camera camera;
     net::ClientNetwork* clientNetwork_;
     PlayerId localPlayerId_{};
     Entity* localPlayer_ = nullptr;
