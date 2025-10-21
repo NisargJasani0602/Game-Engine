@@ -4,6 +4,8 @@
 #include <unordered_map>
 #include <algorithm>
 
+#include "engine/world.h"
+
 namespace input_handler {
 
 static Entity* gControlledEntity = nullptr;
@@ -13,20 +15,38 @@ static scaling::Controller* gScaler = nullptr;
 static SDL_Renderer* gRenderer = nullptr;
 static std::vector<Entity>* gEntities = nullptr;
 static loopy::time::Timeline* gTimeline = nullptr;
+static World* gWorld = nullptr;
+static World::EntityId gControlledEntityId = World::InvalidId;
 
 static float gMoveSpeed = 300.0f;   
 static float gJumpImpulse = 800.0f; 
 
-void setControlledEntity(Entity* e) { gControlledEntity = e; }
+void setControlledEntity(Entity* e, World* world) {
+    gWorld = world;
+    gControlledEntity = e;
+    if (gWorld && e) {
+        gControlledEntityId = gWorld->idForEntity(e);
+    } else {
+        gControlledEntityId = World::InvalidId;
+    }
+}
 
 static input_handler::KeyMap gDefaultMap{ SDL_SCANCODE_W, SDL_SCANCODE_S, SDL_SCANCODE_A, SDL_SCANCODE_D, SDL_SCANCODE_SPACE };
-static std::unordered_map<const Entity*, input_handler::KeyMap> gEntityKeymaps;
+static std::unordered_map<World::EntityId, input_handler::KeyMap> gEntityKeymaps;
 
 void setKeyMapFor(Entity* e, const input_handler::KeyMap& map) {
-    if (e) gEntityKeymaps[e] = map;
+    if (!e || !gWorld) return;
+    const World::EntityId id = gWorld->idForEntity(e);
+    if (id != World::InvalidId) {
+        gEntityKeymaps[id] = map;
+    }
 }
 void clearKeyMapFor(Entity* e) {
-    if (e) gEntityKeymaps.erase(e);
+    if (!e || !gWorld) return;
+    const World::EntityId id = gWorld->idForEntity(e);
+    if (id != World::InvalidId) {
+        gEntityKeymaps.erase(id);
+    }
 }
 void setDefaultKeyMap(const input_handler::KeyMap& map) {
     gDefaultMap = map;
@@ -43,9 +63,19 @@ void setGameTimeline(loopy::time::Timeline* timeline) {
 }
 
 static const input_handler::KeyMap& keymapFor(const Entity* e) {
-    auto it = gEntityKeymaps.find(e);
-    if (it != gEntityKeymaps.end()) return it->second;
+    if (e && gWorld) {
+        const World::EntityId id = gWorld->idForEntity(e);
+        auto it = gEntityKeymaps.find(id);
+        if (it != gEntityKeymaps.end()) return it->second;
+    }
     return gDefaultMap;
+}
+
+static Entity* resolveEntity(World::EntityId id) {
+    if (!gWorld || id == World::InvalidId) {
+        return nullptr;
+    }
+    return gWorld->getEntity(id);
 }
 
 static void applyMovement(Entity* ent, const input_handler::KeyMap& km)
@@ -117,15 +147,22 @@ void handleInput()
         }
     }
 
-    if (gControlledEntity) {
-        applyMovement(gControlledEntity, keymapFor(gControlledEntity));
+    if (gControlledEntityId != World::InvalidId) {
+        if (Entity* resolved = resolveEntity(gControlledEntityId)) {
+            gControlledEntity = resolved;
+            applyMovement(gControlledEntity, keymapFor(gControlledEntity));
+        } else {
+            gControlledEntity = nullptr;
+            gControlledEntityId = World::InvalidId;
+        }
     }
 
     for (auto& kv : gEntityKeymaps) {
-        const Entity* entKey = kv.first;
-        if (entKey != gControlledEntity) {
-            applyMovement(const_cast<Entity*>(entKey), kv.second);
+        Entity* entKey = resolveEntity(kv.first);
+        if (!entKey || entKey == gControlledEntity) {
+            continue;
         }
+        applyMovement(entKey, kv.second);
     }
 }
 

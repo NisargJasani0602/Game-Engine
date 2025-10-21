@@ -54,7 +54,7 @@ int main(int argc, char** argv) {
 
     if (Entity* player = scene::populateClientScene(engine.simulation(), engine.getRenderer()))
     {
-        input_handler::setControlledEntity(player);
+        input_handler::setControlledEntity(player, &engine.simulation().world());
         engine.setLocalPlayer(player, playerId);
     }
 

@@ -5,6 +5,8 @@
 #include "engine/scaling.h"
 #include "engine/time/timeline.h"
 
+class World;
+
 namespace input_handler {
 
 struct KeyMap {
@@ -15,7 +17,7 @@ struct KeyMap {
     SDL_Scancode jump;
 };
 
-void setControlledEntity(Entity* e);
+void setControlledEntity(Entity* e, World* world);
 
 void setKeyMapFor(Entity* e, const KeyMap& map);
 void clearKeyMapFor(Entity* e);

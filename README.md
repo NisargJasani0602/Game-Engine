@@ -25,53 +25,37 @@ Requirements:
 
 ---
 
-## Running
+## Run Order
 
-### 1. Start the server (automoving authority)
+Start processes in this order (each in its own terminal):
 
-```bash
-./build/server_app
-```
-
-The server owns the environment (moving platforms, spikes, etc.) and periodically broadcasts snapshots. When a P2P client connects it will automatically switch to environment-only snapshots (no player state).
-
-### 2. Start a client (default server-relay mode)
+1) Discovery server (hands out peer roster for P2P and registers clients)
 
 ```bash
-./build/main
+./build/discovery_server
 ```
 
-- The client connects to `tcp://localhost:5555` (commands) and `tcp://localhost:5556` (snapshots).
-- Player state is relayed through the server in this mode.
-
-### 3. Hybrid P2P mode
-
-Clients can exchange player state directly while still receiving environment snapshots from the server. Pass `--p2p`, a publish endpoint, and a comma-separated list of peer endpoints.
-
-Example (two peers on the same machine):
+2) Game server (authoritative automoving environment + snapshot broadcast)
 
 ```bash
-# Terminal A
-./build/main --p2p --pub tcp://localhost:6001 --peers tcp://localhost:6002
-
-# Terminal B
-./build/main --p2p --pub tcp://localhost:6002 --peers tcp://localhost:6001
+./build/server_app            # add --env-only to omit player states
 ```
 
-- Each client binds the address listed in `--pub` (PUB socket for its `PlayerState`).
-- The list provided to `--peers` is subscribed to (SUB socket). Add as many peers as you need:
+3) Client(s)
 
-  ```bash
-  ./build/main --p2p \
-      --pub tcp://localhost:6003 \
-      --peers tcp://localhost:6001,tcp://localhost:6002
-  ```
+```bash
+./build/client_app            # default client-server mode
+./build/client_app --p2p      # hybrid P2P mode (auto peer roster via discovery)
+```
 
-- On the first P2P connection the client sends a `PreferP2P` command to the server, which disables player-state broadcasting. The server keeps publishing automoving/environment snapshots so everyone stays in sync.
 
-### 4. Environment-only mode (manual override)
+Details:
+- Discovery listens on `tcp://*:5550`. `client_app` auto-registers to `tcp://localhost:5550` and learns peer endpoints.
+- Server binds commands on `tcp://*:5555` and snapshots on `tcp://*:5556`.
+- Multiple clients can start anytime.
+- In `--p2p` mode, the server should be run with `--env-only` if you want it to omit player states and only broadcast the environment.
 
-If you want the server to omit players even for non-P2P clients:
+Environment-only mode (manual override):
 
 ```bash
 ./build/server_app --env-only
@@ -81,19 +65,13 @@ If you want the server to omit players even for non-P2P clients:
 
 ## Command-line options summary
 
-Client (`main`):
+Client (`client_app`):
 
-| Option | Description |
-| ------ | ----------- |
-| `--p2p` | Enables hybrid P2P player exchange. |
-| `--pub <endpoint>` | PUB bind address for this client (default: `tcp://*:6000`). |
-| `--peers <list>` | Comma-separated SUB endpoints for other peers. |
+- `--p2p` enables hybrid P2P player exchange (peers discovered dynamically via the discovery server).
 
 Server (`server_app`):
 
-| Option | Description |
-| ------ | ----------- |
-| `--env-only`, `--no-player-updates` | Force snapshots to include environment only. This is set automatically when a client sends `PreferP2P`, but the flag is useful for manual testing. |
+- `--env-only` or `--no-player-updates` forces snapshots to include environment only.
 
 ---
 
@@ -114,8 +92,8 @@ media/         – textures used by the demo scene
 
 ## Notes & next steps
 
-- To join over a network, replace `localhost` in `--pub`/`--peers` with reachable IPs (e.g. `tcp://192.168.1.40:6001`).
+- Clients can join from other machines: point them at the discovery server host by editing the discovery address in `ClientNetwork::discoverAndRegister` or adding a small CLI flag.
 - Clients that run without `--p2p` while the server is in environment-only mode will not receive remote player updates. Make sure every participant agrees on the mode.
-- Roster discovery is currently static (CLI). If you want the server to hand out peer endpoints dynamically, extend `ServerNetwork` to reply with a list of registered peers.
+- Discovery currently runs on a fixed port (5550) and provides a simple roster. You can extend it to proxy game-server addresses or implement leave/unregister on client exit.
 
 Enjoy experimenting!
