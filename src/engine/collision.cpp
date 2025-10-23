@@ -114,7 +114,6 @@ inline bool wouldCollideWithAny(const CollisionSystem& system,
     next.setY(newY);
 
     const SDL_FRect pr = makeRect(next);
-    const bool movingCollidable = moving->isCollidable();
     bool collided = false;
     float maxPenX = 0.0f;
     float maxPenY = 0.0f;
@@ -123,21 +122,8 @@ inline bool wouldCollideWithAny(const CollisionSystem& system,
         if(other.isDisabled()) continue;
         if (&other == moving) continue;
         auto [xOverlap, yOverlap] = system.overlaps(next, other);
-        if (!(xOverlap && yOverlap)) continue;
-
-        const bool* checkpointFlag = other.component<bool>("checkpoint");
-        const bool isCheckpoint = checkpointFlag && *checkpointFlag;
-
-        if(eventBus && moving->isControllable() && isCheckpoint) {
-            eventBus->emit(EventBus::EventType::PlayerReachedCheckpoint, *moving, other);
-        }
-
-        const bool otherCollidable = other.isCollidable();
-
-        if (!movingCollidable || !otherCollidable) {
-            continue;
-        }
-
+        if (!(xOverlap && yOverlap) || !other.isCollidable()) continue;
+        
         const SDL_FRect orc = makeRect(other);
 
         if(eventBus && moving->isControllable()) {
@@ -146,13 +132,6 @@ inline bool wouldCollideWithAny(const CollisionSystem& system,
             }
             if(other.isPlatform()) {
                 eventBus->emit(EventBus::EventType::PlayerOnPlatform, *moving, other);
-            }
-            if (const bool* checkpointFlag = other.component<bool>("checkpoint"))
-            {
-                if (*checkpointFlag)
-                {
-                    eventBus->emit(EventBus::EventType::PlayerReachedCheckpoint, *moving, other);
-                }
             }
         }
         if (moving->isControllable() && other.isPlatform())
