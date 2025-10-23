@@ -12,7 +12,8 @@ public:
     enum class EventType
     {
         PlayerHitEnemy,
-        PlayerOnPlatform
+        PlayerOnPlatform,
+        PlayerReachedCheckpoint
     };
 
     using Listener = std::function<void(Entity&, Entity&)>;
@@ -23,4 +24,3 @@ public:
 private:
     std::unordered_map<EventType, std::vector<Listener>> listeners_;
 };
-
