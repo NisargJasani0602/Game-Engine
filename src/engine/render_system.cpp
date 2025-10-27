@@ -6,6 +6,7 @@ namespace
 {
 constexpr SDL_Color kBackgroundColor{55, 43, 77, 255};
 constexpr SDL_Color kPauseOverlayColor{0, 0, 0, 160};
+constexpr float kMovementTiltDegrees = 12.5f;
 }
 
 RenderSystem::RenderSystem(SDL_Renderer* renderer)
@@ -73,7 +74,35 @@ void RenderSystem::render(const std::vector<Entity>& entities, bool paused, cons
 
         if (SDL_Texture* tex = e.getTexture())
         {
-            SDL_RenderTexture(renderer_, tex, &src, &dst);
+            bool renderWithRotation = false;
+            double rotationAngle = 0.0;
+            SDL_FlipMode flipMode = SDL_FLIP_NONE;
+
+            if (e.isControllable())
+            {
+                const Entity::InputCommand& input = e.getInputCommand();
+                if (input.moveLeft && !input.moveRight)
+                {
+                    renderWithRotation = true;
+                    rotationAngle = -kMovementTiltDegrees;
+                    flipMode = SDL_FLIP_HORIZONTAL;
+                }
+                else if (input.moveRight && !input.moveLeft)
+                {
+                    renderWithRotation = true;
+                    rotationAngle = kMovementTiltDegrees;
+                }
+            }
+
+            if (renderWithRotation)
+            {
+                SDL_FPoint center{dst.w * 0.5f, dst.h * 0.5f};
+                SDL_RenderTextureRotated(renderer_, tex, &src, &dst, rotationAngle, &center, flipMode);
+            }
+            else
+            {
+                SDL_RenderTexture(renderer_, tex, &src, &dst);
+            }
         }
         else
         {
