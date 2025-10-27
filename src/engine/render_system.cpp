@@ -1,12 +1,21 @@
 #include "render_system.h"
 
 #include <SDL3/SDL.h>
+#include <SDL3_image/SDL_image.h>
 
 namespace
 {
 constexpr SDL_Color kBackgroundColor{55, 43, 77, 255};
 constexpr SDL_Color kPauseOverlayColor{0, 0, 0, 160};
 constexpr float kMovementTiltDegrees = 12.5f;
+constexpr float kBackgroundBaseY = 0.0f;
+constexpr float bg2Scroll = 0.30f;
+constexpr float bg3Scroll = 0.15f;
+constexpr float bg4Scroll = 0.075f;
+constexpr const char* kBackgroundLayer1Path = "media/bg/bg_layer1.png";
+constexpr const char* kBackgroundLayer2Path = "media/bg/bg_layer2.png";
+constexpr const char* kBackgroundLayer3Path = "media/bg/bg_layer3.png";
+constexpr const char* kBackgroundLayer4Path = "media/bg/bg_layer4.png";
 }
 
 RenderSystem::RenderSystem(SDL_Renderer* renderer)
@@ -16,7 +25,22 @@ RenderSystem::RenderSystem(SDL_Renderer* renderer)
 
 void RenderSystem::setRenderer(SDL_Renderer* renderer)
 {
+    auto destroyTexture = [](SDL_Texture*& tex) {
+        if (tex)
+        {
+            SDL_DestroyTexture(tex);
+            tex = nullptr;
+        }
+    };
+
+    destroyTexture(backgroundLayer1);
+    destroyTexture(backgroundLayer2);
+    destroyTexture(backgroundLayer3);
+    destroyTexture(backgroundLayer4);
+
     renderer_ = renderer;
+    backgroundsLoaded = false;
+    lastRenderCounter = 0;
 }
 
 SDL_Renderer* RenderSystem::renderer() const
@@ -33,6 +57,26 @@ void RenderSystem::render(const std::vector<Entity>& entities, bool paused, cons
 
     SDL_SetRenderDrawColor(renderer_, kBackgroundColor.r, kBackgroundColor.g, kBackgroundColor.b, kBackgroundColor.a);
     SDL_RenderClear(renderer_);
+    loadBackgroundTextures();
+    const double deltaSeconds = advanceRenderTimer();
+
+    float playerVelocityX = 0.0f;
+    for (const auto& entity : entities)
+    {
+        if (entity.isControllable())
+        {
+            playerVelocityX = entity.getVelocityX();
+            break;
+        }
+    }
+
+    if (backgroundLayer1)
+    {
+        SDL_RenderTexture(renderer_, backgroundLayer1, nullptr, nullptr);
+    }
+    drawParalaxBackground(backgroundLayer4, playerVelocityX, backgroundScroll4, bg4Scroll, deltaSeconds);
+    drawParalaxBackground(backgroundLayer3, playerVelocityX, backgroundScroll3, bg3Scroll, deltaSeconds);
+    drawParalaxBackground(backgroundLayer2, playerVelocityX, backgroundScroll2, bg2Scroll, deltaSeconds);
 
     for (const auto& e : entities)
     {
@@ -146,4 +190,88 @@ void RenderSystem::render(const std::vector<Entity>& entities, bool paused, cons
     }
 
     SDL_RenderPresent(renderer_);
+}
+
+void RenderSystem::loadBackgroundTextures()
+{
+    if (backgroundsLoaded || !renderer_)
+    {
+        return;
+    }
+
+    auto loadTexture = [&](const char* path) {
+        SDL_Texture* tex = IMG_LoadTexture(renderer_, path);
+        if (!tex)
+        {
+            SDL_Log("Failed to load %s: %s", path, SDL_GetError());
+        }
+        return tex;
+    };
+
+    backgroundLayer1 = loadTexture(kBackgroundLayer1Path);
+    backgroundLayer2 = loadTexture(kBackgroundLayer2Path);
+    backgroundLayer3 = loadTexture(kBackgroundLayer3Path);
+    backgroundLayer4 = loadTexture(kBackgroundLayer4Path);
+
+    backgroundsLoaded = true;
+}
+
+void RenderSystem::drawParalaxBackground(SDL_Texture* texture, float playerVelocityX, float& scrollPos,
+                                         float scrollFactor, double deltaSeconds)
+{
+    if (!renderer_ || !texture)
+    {
+        return;
+    }
+
+    float texW = 0.0f;
+    float texH = 0.0f;
+    if (!SDL_GetTextureSize(texture, &texW, &texH) || texW <= 0.0f || texH <= 0.0f)
+    {
+        return;
+    }
+
+    int renderW = 0;
+    int renderH = 0;
+    SDL_GetCurrentRenderOutputSize(renderer_, &renderW, &renderH);
+
+    const float targetHeight = renderH > 0 ? static_cast<float>(renderH) : texH;
+    const float targetWidth = targetHeight * (texW / texH);
+    const float scaledWidth = targetWidth;
+
+    if (scaledWidth <= 0.0f)
+    {
+        return;
+    }
+
+    scrollPos -= playerVelocityX * scrollFactor * static_cast<float>(deltaSeconds);
+
+    const float wrapWidth = scaledWidth;
+    while (scrollPos <= -wrapWidth)
+    {
+        scrollPos += wrapWidth;
+    }
+    while (scrollPos >= wrapWidth)
+    {
+        scrollPos -= wrapWidth;
+    }
+
+    SDL_FRect dstA{scrollPos, kBackgroundBaseY, scaledWidth, targetHeight};
+    SDL_FRect dstB{scrollPos + scaledWidth, kBackgroundBaseY, scaledWidth, targetHeight};
+    SDL_RenderTexture(renderer_, texture, nullptr, &dstA);
+    SDL_RenderTexture(renderer_, texture, nullptr, &dstB);
+}
+
+double RenderSystem::advanceRenderTimer()
+{
+    const Uint64 now = SDL_GetPerformanceCounter();
+    if (lastRenderCounter == 0)
+    {
+        lastRenderCounter = now;
+        return 0.0;
+    }
+
+    const Uint64 diff = now - lastRenderCounter;
+    lastRenderCounter = now;
+    return static_cast<double>(diff) / static_cast<double>(SDL_GetPerformanceFrequency());
 }
