@@ -2,6 +2,7 @@
 
 #include <SDL3/SDL.h>
 #include <SDL3_image/SDL_image.h>
+#include <cmath>
 
 namespace
 {
@@ -41,6 +42,9 @@ void RenderSystem::setRenderer(SDL_Renderer* renderer)
     renderer_ = renderer;
     backgroundsLoaded = false;
     lastRenderCounter = 0;
+    bg2ScrollPos = 0.0f;
+    bg3ScrollPos = 0.0f;
+    bg4ScrollPos = 0.0f;
 }
 
 SDL_Renderer* RenderSystem::renderer() const
@@ -59,6 +63,29 @@ void RenderSystem::render(const std::vector<Entity>& entities, bool paused, cons
     SDL_RenderClear(renderer_);
     loadBackgroundTextures();
     const double deltaSeconds = advanceRenderTimer();
+    const double parallaxDeltaSeconds = paused ? 0.0 : deltaSeconds;
+
+    int logicalW = 0;
+    int logicalH = 0;
+    if (!SDL_GetRenderLogicalPresentation(renderer_, &logicalW, &logicalH, nullptr))
+    {
+        int outputW = 0;
+        int outputH = 0;
+        if (SDL_GetCurrentRenderOutputSize(renderer_, &outputW, &outputH))
+        {
+            logicalW = outputW;
+            logicalH = outputH;
+        }
+    }
+
+    if (logicalW <= 0 || logicalH <= 0)
+    {
+        logicalW = 1;
+        logicalH = 1;
+    }
+
+    const float viewWidth = static_cast<float>(logicalW);
+    const float viewHeight = static_cast<float>(logicalH);
 
     float playerVelocityX = 0.0f;
     for (const auto& entity : entities)
@@ -72,11 +99,27 @@ void RenderSystem::render(const std::vector<Entity>& entities, bool paused, cons
 
     if (backgroundLayer1)
     {
-        SDL_RenderTexture(renderer_, backgroundLayer1, nullptr, nullptr);
+        float texW = 0.0f;
+        float texH = 0.0f;
+        if (SDL_GetTextureSize(backgroundLayer1, &texW, &texH) && texW > 0.0f && texH > 0.0f)
+        {
+            const float aspect = texW / texH;
+            const float baseHeight = viewHeight;
+            const float baseWidth = baseHeight * aspect;
+            for (float x = 0.0f; x < viewWidth + baseWidth; x += baseWidth)
+            {
+                SDL_FRect dst{x, kBackgroundBaseY, baseWidth, baseHeight};
+                SDL_RenderTexture(renderer_, backgroundLayer1, nullptr, &dst);
+            }
+        }
     }
-    drawParalaxBackground(backgroundLayer4, playerVelocityX, backgroundScroll4, bg4Scroll, deltaSeconds);
-    drawParalaxBackground(backgroundLayer3, playerVelocityX, backgroundScroll3, bg3Scroll, deltaSeconds);
-    drawParalaxBackground(backgroundLayer2, playerVelocityX, backgroundScroll2, bg2Scroll, deltaSeconds);
+
+    drawParalaxBackground(backgroundLayer4, playerVelocityX, bg4ScrollPos, bg4Scroll, parallaxDeltaSeconds,
+                          viewWidth, viewHeight);
+    drawParalaxBackground(backgroundLayer3, playerVelocityX, bg3ScrollPos, bg3Scroll, parallaxDeltaSeconds,
+                          viewWidth, viewHeight);
+    drawParalaxBackground(backgroundLayer2, playerVelocityX, bg2ScrollPos, bg2Scroll, parallaxDeltaSeconds,
+                          viewWidth, viewHeight);
 
     for (const auto& e : entities)
     {
@@ -87,8 +130,7 @@ void RenderSystem::render(const std::vector<Entity>& entities, bool paused, cons
 
         SDL_FRect src{static_cast<float>(e.getCurrentFrameColumn()) * e.getWidth(),
                       e.getCurrentFrameRow() * e.getHeight(),
-                      e.getWidth(),
-                      e.getHeight()};
+                      e.getWidth(), e.getHeight()};
         if (const SDL_FRect* spriteFrame = e.component<SDL_FRect>("sprite_frame"))
         {
             src = *spriteFrame;
@@ -179,16 +221,11 @@ void RenderSystem::render(const std::vector<Entity>& entities, bool paused, cons
 
     if (paused)
     {
-        int irw = 0, irh = 0;
-        SDL_GetRenderOutputSize(renderer_, &irw, &irh);
-        const float rw = static_cast<float>(irw);
-        const float rh = static_cast<float>(irh);
         SDL_SetRenderDrawBlendMode(renderer_, SDL_BLENDMODE_BLEND);
         SDL_SetRenderDrawColor(renderer_, kPauseOverlayColor.r, kPauseOverlayColor.g, kPauseOverlayColor.b, kPauseOverlayColor.a);
-        SDL_FRect fade{0.0f, 0.0f, rw, rh};
+        SDL_FRect fade{0.0f, 0.0f, viewWidth, viewHeight};
         SDL_RenderFillRect(renderer_, &fade);
     }
-
     SDL_RenderPresent(renderer_);
 }
 
@@ -217,9 +254,15 @@ void RenderSystem::loadBackgroundTextures()
 }
 
 void RenderSystem::drawParalaxBackground(SDL_Texture* texture, float playerVelocityX, float& scrollPos,
-                                         float scrollFactor, double deltaSeconds)
+                                         float scrollFactor, double deltaSeconds,
+                                         float targetWidth, float targetHeight)
 {
     if (!renderer_ || !texture)
+    {
+        return;
+    }
+
+    if (targetWidth <= 0.0f || targetHeight <= 0.0f)
     {
         return;
     }
@@ -231,13 +274,9 @@ void RenderSystem::drawParalaxBackground(SDL_Texture* texture, float playerVeloc
         return;
     }
 
-    int renderW = 0;
-    int renderH = 0;
-    SDL_GetCurrentRenderOutputSize(renderer_, &renderW, &renderH);
-
-    const float targetHeight = renderH > 0 ? static_cast<float>(renderH) : texH;
-    const float targetWidth = targetHeight * (texW / texH);
-    const float scaledWidth = targetWidth;
+    const float aspect = texW / texH;
+    const float scaledHeight = targetHeight;
+    const float scaledWidth = scaledHeight * aspect;
 
     if (scaledWidth <= 0.0f)
     {
@@ -256,10 +295,14 @@ void RenderSystem::drawParalaxBackground(SDL_Texture* texture, float playerVeloc
         scrollPos -= wrapWidth;
     }
 
-    SDL_FRect dstA{scrollPos, kBackgroundBaseY, scaledWidth, targetHeight};
-    SDL_FRect dstB{scrollPos + scaledWidth, kBackgroundBaseY, scaledWidth, targetHeight};
-    SDL_RenderTexture(renderer_, texture, nullptr, &dstA);
-    SDL_RenderTexture(renderer_, texture, nullptr, &dstB);
+    const int tileCount = static_cast<int>(std::ceil(targetWidth / scaledWidth)) + 1;
+    float currentX = scrollPos;
+    for (int i = 0; i < tileCount; ++i)
+    {
+        SDL_FRect dst{currentX, kBackgroundBaseY, scaledWidth, scaledHeight};
+        SDL_RenderTexture(renderer_, texture, nullptr, &dst);
+        currentX += scaledWidth;
+    }
 }
 
 double RenderSystem::advanceRenderTimer()

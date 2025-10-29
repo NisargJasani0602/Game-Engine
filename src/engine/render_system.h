@@ -18,7 +18,8 @@ public:
 private:
     void loadBackgroundTextures();
     void drawParalaxBackground(SDL_Texture* texture, float playerVelocityX, float& scrollPos,
-                               float scrollFactor, double deltaSeconds);
+                               float scrollFactor, double deltaSeconds,
+                               float targetWidth, float targetHeight);
     double advanceRenderTimer();
 
     SDL_Renderer* renderer_ = nullptr;
@@ -26,9 +27,9 @@ private:
     SDL_Texture* backgroundLayer2 = nullptr;
     SDL_Texture* backgroundLayer3 = nullptr;
     SDL_Texture* backgroundLayer4 = nullptr;
-    float backgroundScroll2 = 0.0f;
-    float backgroundScroll3 = 0.0f;
-    float backgroundScroll4 = 0.0f;
+    float bg2ScrollPos = 0.0f;
+    float bg3ScrollPos = 0.0f;
+    float bg4ScrollPos = 0.0f;
     bool backgroundsLoaded = false;
     Uint64 lastRenderCounter = 0;
 };
