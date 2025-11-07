@@ -17,6 +17,7 @@ static std::vector<Entity>* gEntities = nullptr;
 static loopy::time::Timeline* gTimeline = nullptr;
 static World* gWorld = nullptr;
 static World::EntityId gControlledEntityId = World::InvalidId;
+static ReplayRecorder* gReplayRecorder = nullptr;
 
 static float gMoveSpeed = 300.0f;   
 static float gJumpImpulse = 800.0f; 
@@ -60,6 +61,10 @@ void setScalingController(scaling::Controller* controller, SDL_Renderer* rendere
 
 void setGameTimeline(loopy::time::Timeline* timeline) {
     gTimeline = timeline;
+}
+
+void setReplayRecorder(ReplayRecorder* recorder) {
+    gReplayRecorder = recorder;
 }
 
 static const input_handler::KeyMap& keymapFor(const Entity* e) {
@@ -121,6 +126,62 @@ static void applyMovement(Entity* ent, const input_handler::KeyMap& km)
         ent->setVelocityY(-gJumpImpulse);
         ent->setJumping(true);
     }
+
+    // --- Attack latch timer ---
+    constexpr float kAttackDurationSeconds = 0.35f;
+    const float rawDt = gTimeline ? static_cast<float>(gTimeline->deltaSeconds()) : 0.0f;
+    const float dt = rawDt > 0.0f ? rawDt : (1.0f / 60.0f);
+
+    float attackTimer = 0.0f;
+    if (const float* timer = ent->component<float>("attack_timer"))
+    {
+        attackTimer = *timer;
+    }
+
+    bool attackPressed = input::pressed(SDL_SCANCODE_J);
+    if (attackPressed && attackTimer <= 0.0f)
+    {
+        attackTimer = kAttackDurationSeconds;
+        ent->setComponent("attack_timer", attackTimer);
+        ent->setComponent("anim_state", 2);
+        applyAnimationConfig(*ent, "anim_attack");
+        return;
+    }
+
+    if (attackTimer > 0.0f)
+    {
+        attackTimer = std::max(0.0f, attackTimer - dt);
+        ent->setComponent("attack_timer", attackTimer);
+        if (attackTimer > 0.0f)
+        {
+            return;
+        }
+    }
+
+    // --- three-state machine: 0=Idle, 1=Move, 2=Attack ---
+
+    const Entity::InputCommand& c = ent->getInputCommand();
+    int wanted = 0; // Idle
+    if (attackPressed) {
+        wanted = 2; // Attack takes precedence this frame
+    } else if (c.moveLeft || c.moveRight || c.moveUp || c.moveDown) {
+        wanted = 1; // Move
+    }
+
+    // read current
+    int current = 0;
+    if (auto s = ent->component<int>("anim_state")) current = *s;
+
+    // swap if changed
+    if (wanted != current) {
+        ent->setComponent("anim_state", wanted);
+        switch (wanted) {
+            case 2: applyAnimationConfig(*ent, "anim_attack"); break;
+            case 1: applyAnimationConfig(*ent, "anim_move");   break;
+            default:applyAnimationConfig(*ent, "anim_idle");   break;
+        }
+    }
+
 }
 
 void handleInput()
@@ -131,6 +192,15 @@ void handleInput()
         if (gTimeline) {
             gTimeline->setPaused(gPaused);
         }
+    }
+
+    if (gReplayRecorder && gReplayRecorder->isReplaying())
+    {
+        if (input::pressed(SDL_SCANCODE_T))
+        {
+            gReplayRecorder->on_event({ReplayRecorder::EventType::ReplayComplete, 0});
+        }
+        return;
     }
 
     if (gScaler && gRenderer && gEntities) {

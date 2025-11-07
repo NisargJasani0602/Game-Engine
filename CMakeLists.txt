@@ -20,6 +20,7 @@ add_library(simcore
   ./src/engine/entity.cpp
   ./src/engine/collision.cpp
   ./src/engine/physics.cpp
+  ./src/engine/replay_recorder.cpp
   ./src/engine/time/timeline.cpp
   ./src/server/server_app.cpp
   ./src/game/scene_factory.cpp

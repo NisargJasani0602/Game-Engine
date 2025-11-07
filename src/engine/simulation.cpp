@@ -1,6 +1,7 @@
 #include "simulation.h"
 
 #include <algorithm>
+#include "animation_config.h"
 
 namespace
 {
@@ -230,6 +231,16 @@ PlayerId Simulation::localPlayerId() const
     return localPlayerId_;
 }
 
+void Simulation::setApplyLocalSnapshots(bool enable)
+{
+    applyLocalSnapshots_ = enable;
+}
+
+bool Simulation::applyLocalSnapshots() const
+{
+    return applyLocalSnapshots_;
+}
+
 void Simulation::update(double fixedStepSeconds, std::uint64_t frame, bool paused)
 {
     if (mode_ == Mode::Authority)
@@ -322,7 +333,8 @@ void Simulation::applySnapshot(const SimulationSnapshot& snapshot, bool includeP
     {
         for (const auto& playerState : snapshot.players)
         {
-            if (playerState.playerId.value == localPlayerId_.value && mode_ == Mode::Replica)
+            if (playerState.playerId.value == localPlayerId_.value &&
+                mode_ == Mode::Replica && !applyLocalSnapshots_)
             {
                 continue;
             }
@@ -339,6 +351,25 @@ void Simulation::applySnapshot(const SimulationSnapshot& snapshot, bool includeP
             entity->setVelocityY(playerState.vy);
             entity->setJumping(playerState.jumping);
             entity->setScale(playerState.scale);
+
+            const float speedSquared = (playerState.vx * playerState.vx) + (playerState.vy * playerState.vy);
+            const bool shouldMove = speedSquared > 1.0f || playerState.jumping;
+            if (int* animState = entity->component<int>("anim_state"))
+            {
+                const int desiredState = shouldMove ? 1 : 0;
+                if (*animState != desiredState)
+                {
+                    entity->setComponent("anim_state", desiredState);
+                    if (desiredState == 1)
+                    {
+                        applyAnimationConfig(*entity, "anim_move");
+                    }
+                    else
+                    {
+                        applyAnimationConfig(*entity, "anim_idle");
+                    }
+                }
+            }
         }
     }
 

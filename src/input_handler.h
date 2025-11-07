@@ -4,8 +4,11 @@
 #include "engine/entity.h"
 #include "engine/scaling.h"
 #include "engine/time/timeline.h"
+#include "engine/animation_config.h"
+#include "engine/replay_recorder.h"
 
 class World;
+class ReplayRecorder;
 
 namespace input_handler {
 
@@ -33,6 +36,8 @@ bool isPaused();
 void setScalingController(scaling::Controller* controller, SDL_Renderer* renderer, std::vector<Entity>* entities);
 
 void setGameTimeline(loopy::time::Timeline* timeline);
+
+void setReplayRecorder(ReplayRecorder* recorder);
 
 float getMoveSpeed();
 float getJumpImpulse();

@@ -1,4 +1,5 @@
 #include "engine.h"
+#include "replay_recorder.h"
 
 Engine::Engine()
     : window_(nullptr)
@@ -104,6 +105,9 @@ void Engine::run()
     gameTimeline.start();
     input_handler::setGameTimeline(&gameTimeline);
 
+    ReplayRecorder replayRecorder(&gameTimeline, simulation_);
+    input_handler::setReplayRecorder(&replayRecorder);
+
     double accumulator = 0.0;
 
     while (running)
@@ -127,14 +131,43 @@ void Engine::run()
             {
                 scaler_.onMouseWheel(event, window_);
             }
+            else if (event.type == SDL_EVENT_KEY_DOWN && event.key.repeat == 0)
+            {
+                const SDL_Keycode key = event.key.key;
+                if (key == SDLK_R && !replayRecorder.isRecording() && !replayRecorder.isReplaying())
+                {
+                    SDL_Log("ReplayRecorder: Start Recording");
+                    replayRecorder.on_event({ReplayRecorder::EventType::StartRecording, static_cast<std::uint64_t>(frame)});
+                }
+                else if (key == SDLK_T)
+                {
+                    if (replayRecorder.isRecording())
+                    {
+                        SDL_Log("ReplayRecorder: Stop Recording");
+                        replayRecorder.on_event({ReplayRecorder::EventType::StopRecording, static_cast<std::uint64_t>(frame)});
+                    }
+                    else if (replayRecorder.isReplaying())
+                    {
+                        SDL_Log("ReplayRecorder: Cancel Replay");
+                        replayRecorder.on_event({ReplayRecorder::EventType::ReplayComplete, static_cast<std::uint64_t>(frame)});
+                    }
+                }
+                else if (key == SDLK_Y && !replayRecorder.isRecording() && !replayRecorder.isReplaying())
+                {
+                    SDL_Log("ReplayRecorder: Play Recording");
+                    replayRecorder.on_event({ReplayRecorder::EventType::PlayRecording, static_cast<std::uint64_t>(frame)});
+                }
+            }
             input_handler::handleEvent(event);
         }
 
         input::detect();
         input_handler::handleInput();
 
+        const bool isReplaying = replayRecorder.isReplaying();
+
         SimulationSnapshot snapshot;
-        if (clientNetwork_)
+        if (!isReplaying && !input_handler::isPaused() && clientNetwork_)
         {
             snapshot = clientNetwork_->latestSnapshot();
             if (snapshot.frame > lastSnapshotFrame)
@@ -148,16 +181,23 @@ void Engine::run()
         const double fixedStep = static_cast<double>(simulation_.physics().fixedDelta());
 
         bool didStep = false;
-        while (accumulator >= fixedStep)
+        if (!isReplaying)
         {
-            accumulator -= fixedStep;
-            ++frame;
-            didStep = true;
+            while (accumulator >= fixedStep)
+            {
+                accumulator -= fixedStep;
+                ++frame;
+                didStep = true;
 
-            simulation_.update(fixedStep, frame, input_handler::isPaused());
+                simulation_.update(fixedStep, frame, input_handler::isPaused());
+            }
+        }
+        else
+        {
+            accumulator = 0.0;
         }
 
-        if (simulation_.mode() == Simulation::Mode::Authority)
+        if (!isReplaying && simulation_.mode() == Simulation::Mode::Authority)
         {
             PlayerCommand localCmd = clientApp_.captureCommand(frame + 1);
             localCmd.type = CommandType::Input;
@@ -166,62 +206,69 @@ void Engine::run()
         }
 
         static double commandAccumulator = 0.0;
-        commandAccumulator += realDelta;
-        while (commandAccumulator >= fixedStep)
+        if (!isReplaying)
         {
-            commandAccumulator -= fixedStep;
-            if (p2pEnabled_)
+            commandAccumulator += realDelta;
+            while (commandAccumulator >= fixedStep)
             {
-                Entity* ent = simulation_.entityForPlayer(localPlayerId_);
-                if (ent)
+                commandAccumulator -= fixedStep;
+                if (p2pEnabled_)
                 {
-                    PlayerState ps;
-                    ps.frame = frame + 1;
-                    ps.playerId = localPlayerId_;
-                    ps.x = ent->getX();
-                    ps.y = ent->getY();
-                    ps.vx = ent->getVelocityX();
-                    ps.vy = ent->getVelocityY();
-                    ps.jumping = ent->isJumping();
-                    ps.scale = ent->getScale();
-
-                    if (!p2pPublishBind_.empty())
+                    Entity* ent = simulation_.entityForPlayer(localPlayerId_);
+                    if (ent)
                     {
-                        static bool p2pStarted = false;
-                        if (!p2pStarted)
+                        PlayerState ps;
+                        ps.frame = frame + 1;
+                        ps.playerId = localPlayerId_;
+                        ps.x = ent->getX();
+                        ps.y = ent->getY();
+                        ps.vx = ent->getVelocityX();
+                        ps.vy = ent->getVelocityY();
+                        ps.jumping = ent->isJumping();
+                        ps.scale = ent->getScale();
+
+                        if (!p2pPublishBind_.empty())
                         {
-                            peerNetwork_.start(p2pPublishBind_, p2pPeerEndpoints_);
-                            p2pStarted = true;
+                            static bool p2pStarted = false;
+                            if (!p2pStarted)
+                            {
+                                peerNetwork_.start(p2pPublishBind_, p2pPeerEndpoints_);
+                                p2pStarted = true;
+                            }
+                        }
+                        peerNetwork_.publish(ps);
+
+                        if (clientNetwork_)
+                        {
+                            PlayerCommand netCmd = clientApp_.captureCommand(lastCommandFrameSent + 1);
+                            netCmd.type = CommandType::Input;
+                            netCmd.playerId = localPlayerId_;
+                            (void)clientNetwork_->sendCommand(netCmd);
                         }
                     }
-                    peerNetwork_.publish(ps);
-
-                    if (clientNetwork_)
+                }
+                else if (clientNetwork_)
+                {
+                    PlayerCommand netCmd = clientApp_.captureCommand(lastCommandFrameSent + 1);
+                    netCmd.type = CommandType::Input;
+                    netCmd.playerId = localPlayerId_;
+                    if (clientNetwork_->sendCommand(netCmd))
                     {
-                        PlayerCommand netCmd = clientApp_.captureCommand(lastCommandFrameSent + 1);
-                        netCmd.type = CommandType::Input;
-                        netCmd.playerId = localPlayerId_;
-                        (void)clientNetwork_->sendCommand(netCmd);
+                        lastCommandFrameSent = netCmd.frame;
                     }
-                }
-            }
-            else if (clientNetwork_)
-            {
-                PlayerCommand netCmd = clientApp_.captureCommand(lastCommandFrameSent + 1);
-                netCmd.type = CommandType::Input;
-                netCmd.playerId = localPlayerId_;
-                if (clientNetwork_->sendCommand(netCmd))
-                {
-                    lastCommandFrameSent = netCmd.frame;
-                }
-                else
-                {
-                    SDL_Log("Failed to send command for player %u", netCmd.playerId.value);
+                    else
+                    {
+                        SDL_Log("Failed to send command for player %u", netCmd.playerId.value);
+                    }
                 }
             }
         }
+        else
+        {
+            commandAccumulator = 0.0;
+        }
 
-        if (p2pEnabled_)
+        if (!isReplaying && !input_handler::isPaused() && p2pEnabled_)
         {
             PlayerState incoming;
             while (peerNetwork_.poll(incoming))
@@ -232,6 +279,11 @@ void Engine::run()
                 peerSnap.players.push_back(incoming);
                 simulation_.applySnapshot(peerSnap, true);
             }
+        }
+
+        if (!input_handler::isPaused() || isReplaying)
+        {
+            replayRecorder.on_event({ReplayRecorder::EventType::Snapshot, static_cast<std::uint64_t>(frame)});
         }
 
         auto& entities = simulation_.world().entities();
@@ -294,6 +346,8 @@ void Engine::run()
             SDL_Delay(1);
         }
     }
+
+    input_handler::setReplayRecorder(nullptr);
 }
 
 void Engine::cleanup()

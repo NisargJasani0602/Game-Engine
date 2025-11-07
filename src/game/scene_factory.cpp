@@ -1,8 +1,8 @@
 #include "scene_factory.h"
-
 #include <SDL3_image/SDL_image.h>
 #include <cstdint>
 #include <string>
+#include "../engine/animation_config.h"
 
 namespace scene
 {
@@ -32,6 +32,8 @@ struct SceneAssets
     SDL_Texture* movingPlatform2 = nullptr;
     SDL_Texture* drone = nullptr;
     SDL_Texture* player = nullptr;
+    SDL_Texture* playerIdle = nullptr;
+    SDL_Texture* playerAttack = nullptr;
     SDL_Texture* coin = nullptr;
 };
 
@@ -56,7 +58,7 @@ Dimensions textureDimensions(SDL_Texture* texture, float fallbackWidth, float fa
     float h = 0.0f;
     if (SDL_GetTextureSize(texture, &w, &h))
     {
-        return {w, h};
+        return { static_cast<float>(w), static_cast<float>(h) };
     }
     return {fallbackWidth, fallbackHeight};
 }
@@ -236,6 +238,31 @@ Entity* createPlayerEntity(Simulation& simulation, const SceneAssets& assets)
                   4, 1, 20, 1.5f, true, [](Entity&){});
     player.setComponent("role", std::string("player"));
     player.setComponent("moveable", true);
+
+    // store textures as integer pointers (component::Value supports std::uint64_t)
+    player.setComponent("anim_idle_texture_ptr",
+        static_cast<std::uint64_t>(reinterpret_cast<std::uintptr_t>(assets.playerIdle)));
+    player.setComponent("anim_move_texture_ptr",
+        static_cast<std::uint64_t>(reinterpret_cast<std::uintptr_t>(assets.player)));
+    player.setComponent("anim_attack_texture_ptr",
+        static_cast<std::uint64_t>(reinterpret_cast<std::uintptr_t>(assets.playerAttack)));
+
+    // --- per-state grids and animation delay (int delay your engine already uses) ---
+    player.setComponent("anim_idle_cols",  1);
+    player.setComponent("anim_idle_rows",  1);
+    player.setComponent("anim_idle_delay", 8);  // slower
+
+    player.setComponent("anim_move_cols",  4);
+    player.setComponent("anim_move_rows",  1);
+    player.setComponent("anim_move_delay", 12);  // faster
+
+    player.setComponent("anim_attack_cols", 4);
+    player.setComponent("anim_attack_rows", 1);
+    player.setComponent("anim_attack_delay", 5);
+
+    // start in Idle
+    player.setComponent("anim_state", 0); // 0=Idle, 1=Move, 2=Attack
+    applyAnimationConfig(player, "anim_idle");
     return simulation.addEntity(player);
 }
 
@@ -251,6 +278,8 @@ Entity* populateClientScene(Simulation& simulation, SDL_Renderer* renderer)
     assets.movingPlatform2 = loadTexture(renderer, "media/wilderkin_platform_basicground_idle.png");
     assets.coin = loadTexture(renderer, "media/coin.png");
     assets.player = loadTexture(renderer, "media/darkworld_character_cainhurst_right.png");
+    assets.playerIdle = loadTexture(renderer, "media/cainhurst_idle.png");
+    assets.playerAttack = loadTexture(renderer, "media/cainhurst_action.png");
 
     populateEnvironmentEntities(simulation, assets, false);
     return createPlayerEntity(simulation, assets);
@@ -295,18 +324,29 @@ Entity* spawnServerPlayer(Simulation& simulation, PlayerId preferred)
 
 Entity* spawnClientRemotePlayer(Simulation& simulation, SDL_Renderer* renderer, PlayerId id)
 {
-    static SDL_Texture* remoteTexture = nullptr;
-    if (!remoteTexture && renderer)
+    static SDL_Texture* remoteMoveTexture = nullptr;
+    static SDL_Texture* remoteIdleTexture = nullptr;
+    static SDL_Texture* remoteAttackTexture = nullptr;
+    if (renderer)
     {
-        remoteTexture = loadTexture(renderer, "media/darkworld_character_cainhurst_right.png");
+        if (!remoteMoveTexture)
+        {
+            remoteMoveTexture = loadTexture(renderer, "media/darkworld_character_cainhurst_right.png");
+        }
+        if (!remoteIdleTexture)
+        {
+            remoteIdleTexture = loadTexture(renderer, "media/cainhurst_idle.png");
+        }
+        if (!remoteAttackTexture)
+        {
+            remoteAttackTexture = loadTexture(renderer, "media/cainhurst_action.png");
+        }
     }
 
-    SceneAssets assets;
-    assets.player = remoteTexture;
-
-    auto playerDimsTexture = textureDimensions(assets.player,
-                                              kPlayerWidthFallback * 4.0f,
-                                              kPlayerHeightFallback);
+    SDL_Texture* moveTexture = remoteMoveTexture;
+    auto playerDimsTexture = textureDimensions(moveTexture,
+                                               kPlayerWidthFallback * 4.0f,
+                                               kPlayerHeightFallback);
     float playerFrameWidth = playerDimsTexture.width / 4.0f;
     float playerFrameHeight = playerDimsTexture.height;
     std::string name = "RemotePlayer_" + std::to_string(id.value);
@@ -315,9 +355,30 @@ Entity* spawnClientRemotePlayer(Simulation& simulation, SDL_Renderer* renderer, 
                   0.0f,
                   playerFrameWidth,
                   playerFrameHeight,
-                  0, 0, 0, 0, true, false, false, false, true, assets.player,
+                  0, 0, 0, 0, true, false, false, false, true, moveTexture,
                   4, 1, 20, 1.5f, false, [](Entity&){});
     remote.setComponent("role", std::string("remote_player"));
+    remote.setComponent("anim_idle_texture_ptr",
+        static_cast<std::uint64_t>(reinterpret_cast<std::uintptr_t>(remoteIdleTexture)));
+    remote.setComponent("anim_move_texture_ptr",
+        static_cast<std::uint64_t>(reinterpret_cast<std::uintptr_t>(remoteMoveTexture)));
+    remote.setComponent("anim_attack_texture_ptr",
+        static_cast<std::uint64_t>(reinterpret_cast<std::uintptr_t>(remoteAttackTexture)));
+
+    remote.setComponent("anim_idle_cols",  1);
+    remote.setComponent("anim_idle_rows",  1);
+    remote.setComponent("anim_idle_delay", 8);
+
+    remote.setComponent("anim_move_cols",  4);
+    remote.setComponent("anim_move_rows",  1);
+    remote.setComponent("anim_move_delay", 12);
+
+    remote.setComponent("anim_attack_cols", 4);
+    remote.setComponent("anim_attack_rows", 1);
+    remote.setComponent("anim_attack_delay", 5);
+
+    remote.setComponent("anim_state", 0);
+
     Entity* entity = simulation.addEntity(remote);
     if (entity)
     {
@@ -325,6 +386,7 @@ Entity* spawnClientRemotePlayer(Simulation& simulation, SDL_Renderer* renderer, 
         entity->setMovable(true);
         entity->setisAffectedByGravity(false);
         entity->isCollidable(false);
+        applyAnimationConfig(*entity, "anim_idle");
     }
     return entity;
 }

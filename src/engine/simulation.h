@@ -47,6 +47,8 @@ public:
     void setRemotePlayerFactory(std::function<Entity*(PlayerId)> factory);
     void setLocalPlayerId(PlayerId id);
     PlayerId localPlayerId() const;
+    void setApplyLocalSnapshots(bool enable);
+    bool applyLocalSnapshots() const;
 
 private:
     World world_;
@@ -65,6 +67,7 @@ private:
     Mode mode_ = Mode::Authority;
     std::function<Entity*(PlayerId)> remotePlayerFactory_;
     PlayerId localPlayerId_{};
+    bool applyLocalSnapshots_ = false;
 
     void applyCommand(const PlayerCommand& command);
 };
