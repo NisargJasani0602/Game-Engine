@@ -42,9 +42,9 @@ void RenderSystem::setRenderer(SDL_Renderer* renderer)
     renderer_ = renderer;
     backgroundsLoaded = false;
     lastRenderCounter = 0;
-    bg2ScrollPos = 0.0f;
-    bg3ScrollPos = 0.0f;
-    bg4ScrollPos = 0.0f;
+    backgroundScroll2 = 0.0f;
+    backgroundScroll3 = 0.0f;
+    backgroundScroll4 = 0.0f;
 }
 
 SDL_Renderer* RenderSystem::renderer() const
@@ -67,17 +67,26 @@ void RenderSystem::render(const std::vector<Entity>& entities, bool paused, cons
 
     int logicalW = 0;
     int logicalH = 0;
-    if (!SDL_GetRenderLogicalPresentation(renderer_, &logicalW, &logicalH, nullptr))
+    SDL_GetRenderLogicalPresentation(renderer_, &logicalW, &logicalH, nullptr);
+
+    int outputW = 0;
+    int outputH = 0;
+    SDL_GetCurrentRenderOutputSize(renderer_, &outputW, &outputH);
+    if (outputW <= 0 || outputH <= 0)
     {
-        int outputW = 0;
-        int outputH = 0;
-        if (SDL_GetCurrentRenderOutputSize(renderer_, &outputW, &outputH))
-        {
-            logicalW = outputW;
-            logicalH = outputH;
-        }
+        SDL_GetRenderOutputSize(renderer_, &outputW, &outputH);
     }
 
+    if (logicalW <= 0 || logicalH <= 0)
+    {
+        logicalW = outputW;
+        logicalH = outputH;
+    }
+    if (logicalW <= 0 || logicalH <= 0)
+    {
+        logicalW = camera.width;
+        logicalH = camera.height;
+    }
     if (logicalW <= 0 || logicalH <= 0)
     {
         logicalW = 1;
@@ -114,11 +123,11 @@ void RenderSystem::render(const std::vector<Entity>& entities, bool paused, cons
         }
     }
 
-    drawParalaxBackground(backgroundLayer4, playerVelocityX, bg4ScrollPos, bg4Scroll, parallaxDeltaSeconds,
+    drawParalaxBackground(backgroundLayer4, playerVelocityX, backgroundScroll4, bg4Scroll, parallaxDeltaSeconds,
                           viewWidth, viewHeight);
-    drawParalaxBackground(backgroundLayer3, playerVelocityX, bg3ScrollPos, bg3Scroll, parallaxDeltaSeconds,
+    drawParalaxBackground(backgroundLayer3, playerVelocityX, backgroundScroll3, bg3Scroll, parallaxDeltaSeconds,
                           viewWidth, viewHeight);
-    drawParalaxBackground(backgroundLayer2, playerVelocityX, bg2ScrollPos, bg2Scroll, parallaxDeltaSeconds,
+    drawParalaxBackground(backgroundLayer2, playerVelocityX, backgroundScroll2, bg2Scroll, parallaxDeltaSeconds,
                           viewWidth, viewHeight);
 
     for (const auto& e : entities)
