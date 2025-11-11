@@ -36,6 +36,8 @@ public:
         bool moveUp = false;
         bool moveDown = false;
         bool jumpPressed = false;
+        bool attackPressed = false;
+        bool moveIntent = false;
     };
 
     std::string getName() const;

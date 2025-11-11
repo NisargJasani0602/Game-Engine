@@ -50,6 +50,9 @@ struct PlayerState
     float vy = 0.0f;
     bool jumping = false;
     float scale = 1.0f;
+    bool attackActive = false;
+    float attackTimer = 0.0f;
+    bool moveIntent = false;
 };
 
 struct EnvironmentState
@@ -62,4 +65,11 @@ struct EnvironmentState
     float vy = 0.0f;
     bool disabled = false;
     float scale = 1.0f;
+    std::uint32_t enemyHitCount = 0;
+    bool enemyHitActive = false;
+    float enemyHitTimer = 0.0f;
+    bool enemyDieActive = false;
+    float enemyDieTimer = 0.0f;
+    float enemyDieDuration = 0.0f;
+    std::uint32_t enemyDieFrame = 0;
 };

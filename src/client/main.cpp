@@ -31,6 +31,7 @@ int main(int argc, char** argv)
         std::cerr << "Failed to init engine" << std::endl;
         return 1;
     }
+    input_handler::setEventBus(&engine.simulation().eventBus());
 
     net::ClientNetwork network;
 

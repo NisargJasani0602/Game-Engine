@@ -1,12 +1,226 @@
 #include "simulation.h"
 
 #include <algorithm>
+#include <cstdint>
 #include "animation_config.h"
 
 namespace
 {
 constexpr float kCommandMoveSpeed = 300.0f;
 constexpr float kCommandJumpImpulse = 800.0f;
+constexpr float kEnemyHitFlashSeconds = 0.25f;
+constexpr float kEnemyDieDurationSeconds = 1.0f;
+constexpr float kAttackDurationSeconds = 0.35f;
+constexpr float kAttackHitboxExpandX = 25.0f;
+constexpr float kAttackHitboxExpandY = 10.0f;
+
+void updateEnemyEffectTimers(std::vector<Entity>& entities, float dt)
+{
+    if (dt <= 0.0f)
+    {
+        return;
+    }
+
+    for (auto& entity : entities)
+    {
+        if (auto* timer = entity.component<float>("enemy_hit_timer"))
+        {
+            if (*timer > 0.0f)
+            {
+                *timer = std::max(0.0f, *timer - dt);
+                if (*timer <= 0.0f)
+                {
+                    if (auto* active = entity.component<bool>("enemy_hit_active"))
+                    {
+                        *active = false;
+                    }
+                    else
+                    {
+                        entity.setComponent("enemy_hit_active", false);
+                    }
+                }
+            }
+        }
+
+        float* dieTimer = entity.component<float>("enemy_die_timer");
+        const bool* dieActiveComp = entity.component<bool>("enemy_die_active");
+        const bool dieActive = dieActiveComp && *dieActiveComp;
+        if (dieTimer && dieActive)
+        {
+            const float remainingBefore = *dieTimer;
+            const float remainingAfter = std::max(0.0f, remainingBefore - dt);
+            *dieTimer = remainingAfter;
+
+            float dieDuration = kEnemyDieDurationSeconds;
+            if (const float* durationComp = entity.component<float>("enemy_die_duration"))
+            {
+                dieDuration = *durationComp;
+            }
+            if (dieDuration <= 0.0f)
+            {
+                dieDuration = kEnemyDieDurationSeconds;
+            }
+
+            float progress = 1.0f;
+            if (dieDuration > 0.0f)
+            {
+                const float elapsed = dieDuration - remainingAfter;
+                progress = std::clamp(elapsed / dieDuration, 0.0f, 1.0f);
+            }
+
+            std::uint32_t dieCols = 1;
+            if (const auto* colsComp = entity.component<std::uint32_t>("enemy_die_cols"))
+            {
+                dieCols = std::max<std::uint32_t>(1, *colsComp);
+            }
+            std::uint32_t dieRows = 1;
+            if (const auto* rowsComp = entity.component<std::uint32_t>("enemy_die_rows"))
+            {
+                dieRows = std::max<std::uint32_t>(1, *rowsComp);
+            }
+            std::uint32_t totalFrames = dieCols * dieRows;
+            if (totalFrames == 0)
+            {
+                totalFrames = 1;
+            }
+            std::uint32_t frameIndex = static_cast<std::uint32_t>(progress * static_cast<float>(totalFrames));
+            if (frameIndex >= totalFrames)
+            {
+                frameIndex = totalFrames - 1;
+            }
+            entity.setComponent("enemy_die_frame", frameIndex);
+
+            if (remainingAfter <= 0.0f)
+            {
+                entity.setDisabled(true);
+                entity.isCollidable(false);
+                entity.setEnemy(false);
+            }
+        }
+    }
+}
+
+SDL_FRect scaledBounds(const Entity& entity)
+{
+    float scale = entity.getScale();
+    if (const float* compScale = entity.component<float>("scale"))
+    {
+        scale = *compScale;
+    }
+    if (const SDL_FRect* bounds = entity.component<SDL_FRect>("bounds"))
+    {
+        return SDL_FRect{bounds->x, bounds->y, bounds->w * scale, bounds->h * scale};
+    }
+    return SDL_FRect{entity.getX(), entity.getY(), entity.getWidth() * scale, entity.getHeight() * scale};
+}
+
+SDL_FRect expandRect(const SDL_FRect& rect, float expandX, float expandY)
+{
+    return SDL_FRect{
+        rect.x - expandX,
+        rect.y - expandY,
+        rect.w + expandX * 2.0f,
+        rect.h + expandY * 2.0f
+    };
+}
+
+bool rectsOverlap(const SDL_FRect& a, const SDL_FRect& b)
+{
+    return !(a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y);
+}
+
+void applyAuthorityAttackHit(Simulation& sim, Entity& attacker)
+{
+    const auto* attackIdComp = attacker.component<std::uint32_t>("attack_sequence_active");
+    if (!attackIdComp || *attackIdComp == 0)
+    {
+        return;
+    }
+
+    const SDL_FRect attackRect = expandRect(scaledBounds(attacker), kAttackHitboxExpandX, kAttackHitboxExpandY);
+    for (auto& candidate : sim.world().entities())
+    {
+        if (&candidate == &attacker || candidate.isDisabled() || !candidate.isEnemy())
+        {
+            continue;
+        }
+
+        if (!rectsOverlap(attackRect, scaledBounds(candidate)))
+        {
+            continue;
+        }
+
+        if (const auto* lastHit = candidate.component<std::uint32_t>("enemy_last_hit_attack_id"))
+        {
+            if (*lastHit == *attackIdComp)
+            {
+                continue;
+            }
+        }
+
+        candidate.setComponent("enemy_last_hit_attack_id", *attackIdComp);
+        sim.eventBus().emit(EventBus::EventType::PlayerAttackEnemy, attacker, candidate);
+        break;
+    }
+}
+
+void beginAuthorityAttack(Simulation& sim, Entity& player)
+{
+    float attackTimer = 0.0f;
+    if (const float* timer = player.component<float>("attack_timer"))
+    {
+        attackTimer = *timer;
+    }
+    if (attackTimer > 0.0f)
+    {
+        return;
+    }
+
+    player.setComponent("attack_timer", kAttackDurationSeconds);
+    std::uint32_t sequence = 1;
+    if (const auto* counter = player.component<std::uint32_t>("attack_sequence_counter"))
+    {
+        sequence = *counter + 1;
+    }
+    player.setComponent("attack_sequence_counter", sequence);
+    player.setComponent("attack_sequence_active", sequence);
+    player.setComponent("anim_state", 2);
+    applyAnimationConfig(player, "anim_attack");
+    applyAuthorityAttackHit(sim, player);
+}
+
+void updateAuthorityAttackTimers(Simulation& sim, float dt)
+{
+    if (dt <= 0.0f)
+    {
+        return;
+    }
+
+    for (auto& entity : sim.world().entities())
+    {
+        if (!entity.isControllable() || entity.isDisabled())
+        {
+            continue;
+        }
+
+        auto* timerComp = entity.component<float>("attack_timer");
+        if (!timerComp || *timerComp <= 0.0f)
+        {
+            continue;
+        }
+
+        applyAuthorityAttackHit(sim, entity);
+        *timerComp = std::max(0.0f, *timerComp - dt);
+        if (*timerComp <= 0.0f)
+        {
+            entity.setComponent("attack_sequence_active", static_cast<std::uint32_t>(0));
+        }
+        else
+        {
+            entity.setComponent("attack_timer", *timerComp);
+        }
+    }
+}
 }
 
 Simulation::Simulation()
@@ -14,8 +228,8 @@ Simulation::Simulation()
 {
     eventBus_.subscribe(EventBus::EventType::PlayerHitEnemy,
                         [](Entity& player, Entity& enemy) {
+                            (void)player;
                             (void)enemy;
-                            player.setReset(true);
                         });
 
     eventBus_.subscribe(EventBus::EventType::PlayerOnPlatform,
@@ -47,6 +261,46 @@ Simulation::Simulation()
 
             setCheckpointSpawn(spawnX, spawnY);
         });
+
+    eventBus_.subscribe(EventBus::EventType::PlayerAttackEnemy,
+                        [](Entity& player, Entity& enemy) {
+                            (void)player;
+
+                            const bool* isDyingComp = enemy.component<bool>("enemy_die_active");
+                            if (isDyingComp && *isDyingComp)
+                            {
+                                return;
+                            }
+
+                            std::uint32_t hitCount = 0;
+                            if (const auto* existingCount = enemy.component<std::uint32_t>("enemy_hit_count"))
+                            {
+                                hitCount = *existingCount;
+                            }
+                            ++hitCount;
+                            enemy.setComponent("enemy_hit_count", hitCount);
+
+                            if (hitCount >= 6)
+                            {
+                                enemy.setComponent("enemy_hit_active", false);
+                                enemy.setComponent("enemy_hit_timer", 0.0f);
+                                enemy.setComponent("enemy_die_active", true);
+                                float dieDuration = kEnemyDieDurationSeconds;
+                                if (const float* durationComp = enemy.component<float>("enemy_die_duration"))
+                                {
+                                    dieDuration = *durationComp > 0.0f ? *durationComp : kEnemyDieDurationSeconds;
+                                }
+                                enemy.setComponent("enemy_die_timer", dieDuration);
+                                enemy.setComponent("enemy_die_frame", static_cast<std::uint32_t>(0));
+                                enemy.isCollidable(false);
+                                enemy.setEnemy(false);
+                            }
+                            else
+                            {
+                                enemy.setComponent("enemy_hit_active", true);
+                                enemy.setComponent("enemy_hit_timer", kEnemyHitFlashSeconds);
+                            }
+                        });
 }
 
 World& Simulation::world()
@@ -315,6 +569,11 @@ void Simulation::update(double fixedStepSeconds, std::uint64_t frame, bool pause
     }
 
     const float fixedStep = static_cast<float>(fixedStepSeconds);
+    updateEnemyEffectTimers(world_.entities(), fixedStep);
+    if (mode_ == Mode::Authority)
+    {
+        updateAuthorityAttackTimers(*this, fixedStep);
+    }
 
     for (auto& e : world_.entities())
     {
@@ -354,6 +613,10 @@ void Simulation::applyCommand(const PlayerCommand& command)
     entity->setVelocityX(command.vx);
     entity->setVelocityY(command.vy);
     entity->setJumping(command.jumping);
+    if (command.input.attackPressed)
+    {
+        beginAuthorityAttack(*this, *entity);
+    }
 }
 
 void Simulation::setCheckpointSpawn(float x, float y)
@@ -392,21 +655,47 @@ void Simulation::applySnapshot(const SimulationSnapshot& snapshot, bool includeP
             entity->setJumping(playerState.jumping);
             entity->setScale(playerState.scale);
 
-            const float speedSquared = (playerState.vx * playerState.vx) + (playerState.vy * playerState.vy);
-            const bool shouldMove = speedSquared > 1.0f || playerState.jumping;
-            if (int* animState = entity->component<int>("anim_state"))
+            bool appliedAttackAnim = false;
+            if (playerState.attackActive)
             {
-                const int desiredState = shouldMove ? 1 : 0;
-                if (*animState != desiredState)
+                entity->setComponent("attack_timer", playerState.attackTimer);
+                entity->setComponent("attack_sequence_active", static_cast<std::uint32_t>(1));
+                int currentState = 0;
+                if (auto* animState = entity->component<int>("anim_state"))
                 {
-                    entity->setComponent("anim_state", desiredState);
-                    if (desiredState == 1)
+                    currentState = *animState;
+                }
+                if (currentState != 2)
+                {
+                    entity->setComponent("anim_state", 2);
+                    applyAnimationConfig(*entity, "anim_attack");
+                }
+                appliedAttackAnim = true;
+            }
+            else
+            {
+                entity->setComponent("attack_sequence_active", static_cast<std::uint32_t>(0));
+                entity->setComponent("attack_timer", 0.0f);
+            }
+
+            if (!appliedAttackAnim)
+            {
+                const float speedSquared = (playerState.vx * playerState.vx) + (playerState.vy * playerState.vy);
+                const bool shouldMove = speedSquared > 1.0f || playerState.jumping || playerState.moveIntent;
+                if (int* animState = entity->component<int>("anim_state"))
+                {
+                    const int desiredState = shouldMove ? 1 : 0;
+                    if (*animState != desiredState)
                     {
-                        applyAnimationConfig(*entity, "anim_move");
-                    }
-                    else
-                    {
-                        applyAnimationConfig(*entity, "anim_idle");
+                        entity->setComponent("anim_state", desiredState);
+                        if (desiredState == 1)
+                        {
+                            applyAnimationConfig(*entity, "anim_move");
+                        }
+                        else
+                        {
+                            applyAnimationConfig(*entity, "anim_idle");
+                        }
                     }
                 }
             }
@@ -437,6 +726,35 @@ void Simulation::applySnapshot(const SimulationSnapshot& snapshot, bool includeP
             entity->isCollidable(false);
         }
         entity->setScale(envState.scale);
+
+        if (entity->hasComponent("enemy_hit_count") || envState.enemyHitCount != 0)
+        {
+            entity->setComponent("enemy_hit_count", envState.enemyHitCount);
+        }
+        if (entity->hasComponent("enemy_hit_active") || envState.enemyHitActive)
+        {
+            entity->setComponent("enemy_hit_active", envState.enemyHitActive);
+        }
+        if (entity->hasComponent("enemy_hit_timer") || envState.enemyHitTimer != 0.0f)
+        {
+            entity->setComponent("enemy_hit_timer", envState.enemyHitTimer);
+        }
+        if (entity->hasComponent("enemy_die_active") || envState.enemyDieActive)
+        {
+            entity->setComponent("enemy_die_active", envState.enemyDieActive);
+        }
+        if (entity->hasComponent("enemy_die_timer") || envState.enemyDieTimer != 0.0f)
+        {
+            entity->setComponent("enemy_die_timer", envState.enemyDieTimer);
+        }
+        if (entity->hasComponent("enemy_die_duration") || envState.enemyDieDuration != 0.0f)
+        {
+            entity->setComponent("enemy_die_duration", envState.enemyDieDuration);
+        }
+        if (entity->hasComponent("enemy_die_frame") || envState.enemyDieFrame != 0)
+        {
+            entity->setComponent("enemy_die_frame", envState.enemyDieFrame);
+        }
     }
 
     for (const auto& removedId : snapshot.disconnectedPlayers)
@@ -478,6 +796,19 @@ SimulationSnapshot Simulation::snapshot(std::uint64_t frame, bool includePlayers
                 ps.vy = entity.getVelocityY();
                 ps.jumping = entity.isJumping();
                 ps.scale = entity.getScale();
+                if (const float* attackTimer = entity.component<float>("attack_timer"))
+                {
+                    ps.attackTimer = *attackTimer;
+                    ps.attackActive = *attackTimer > 0.0f;
+                }
+                if (!ps.attackActive)
+                {
+                    if (const auto* attackSeq = entity.component<std::uint32_t>("attack_sequence_active"))
+                    {
+                        ps.attackActive = *attackSeq != 0;
+                    }
+                }
+                ps.moveIntent = entity.getInputCommand().moveIntent;
                 snap.players.push_back(ps);
             }
         }
@@ -495,6 +826,34 @@ SimulationSnapshot Simulation::snapshot(std::uint64_t frame, bool includePlayers
             es.vy = entity.getVelocityY();
             es.disabled = entity.isDisabled();            
             es.scale = entity.getScale();
+            if (const auto* hitCount = entity.component<std::uint32_t>("enemy_hit_count"))
+            {
+                es.enemyHitCount = *hitCount;
+            }
+            if (const auto* hitActive = entity.component<bool>("enemy_hit_active"))
+            {
+                es.enemyHitActive = *hitActive;
+            }
+            if (const auto* hitTimer = entity.component<float>("enemy_hit_timer"))
+            {
+                es.enemyHitTimer = *hitTimer;
+            }
+            if (const auto* dieActive = entity.component<bool>("enemy_die_active"))
+            {
+                es.enemyDieActive = *dieActive;
+            }
+            if (const auto* dieTimer = entity.component<float>("enemy_die_timer"))
+            {
+                es.enemyDieTimer = *dieTimer;
+            }
+            if (const auto* dieDuration = entity.component<float>("enemy_die_duration"))
+            {
+                es.enemyDieDuration = *dieDuration;
+            }
+            if (const auto* dieFrame = entity.component<std::uint32_t>("enemy_die_frame"))
+            {
+                es.enemyDieFrame = *dieFrame;
+            }
             snap.environment.push_back(es);
         }
     }

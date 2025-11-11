@@ -12,6 +12,7 @@ int main(int argc, char** argv) {
     if (!engine.init(gameWindowTitle, gameWindowWidth, gameWindowHeight)) {
         return 1;
     }
+    input_handler::setEventBus(&engine.simulation().eventBus());
     net::ClientNetwork network;
     PlayerId playerId = network.connect("tcp://localhost:5555", "tcp://localhost:5556");
     if (playerId.value == 0)

@@ -17,6 +17,7 @@ constexpr float kDroneWidthFallback = 96.0f;
 constexpr float kDroneHeightFallback = 96.0f;
 constexpr float kPlayerWidthFallback = 80.0f;
 constexpr float kPlayerHeightFallback = 180.0f;
+constexpr float kEnemyDieDurationSeconds = 1.0f;
 
 struct Dimensions
 {
@@ -35,6 +36,9 @@ struct SceneAssets
     SDL_Texture* playerIdle = nullptr;
     SDL_Texture* playerAttack = nullptr;
     SDL_Texture* coin = nullptr;
+    SDL_Texture* enemy = nullptr;
+    SDL_Texture* enemyHit = nullptr;
+    SDL_Texture* enemyDie = nullptr;
 };
 
 static SDL_Texture* loadTexture(SDL_Renderer* renderer, const char* path)
@@ -217,6 +221,63 @@ void populateEnvironmentEntities(Simulation& simulation, const SceneAssets& asse
     simulation.addEntity(makeCoin(200.0f, 600.0f));
     simulation.addEntity(makeCoin(550.0f, 600.0f));
     simulation.addEntity(makeCoin(900.0f, 600.0f));
+
+    auto enemyImageDims = imageDimensionsFromFile("media/enemy.png", 96.0f, 96.0f);
+    auto enemyTexDims = assets.enemy ? textureDimensions(assets.enemy, enemyImageDims.width, enemyImageDims.height)
+                                     : enemyImageDims;
+    const int enemyFrameCols = 8;
+    const int enemyFrameRows = 1;
+    const float enemyFrameW = enemyTexDims.width / static_cast<float>(enemyFrameCols);
+    const float enemyFrameH = enemyTexDims.height / static_cast<float>(enemyFrameRows);
+    const float enemyScale = 2.4f;
+    const float enemyGroundY = platform.getY() - enemyFrameH * enemyScale;
+
+    auto makeEnemy = [&](float x) {
+        Entity enemy(
+            "Enemy", x, enemyGroundY,
+            enemyFrameW, enemyFrameH,
+            0.0f, 0.0f, 0.0f, 0.0f,
+            true, false,
+            true, false, true,
+            assets.enemy,
+            enemyFrameCols, enemyFrameRows, 12,
+            1.0f, false,
+            [](Entity&){});
+        enemy.setScale(enemyScale);
+        enemy.setComponent("damage", static_cast<std::uint32_t>(1));
+        enemy.setComponent("enemy_state", std::string("idle"));
+        enemy.setComponent("enemy_hit_active", false);
+        enemy.setComponent("enemy_hit_timer", 0.0f);
+        enemy.setComponent("enemy_hit_count", static_cast<std::uint32_t>(0));
+        enemy.setComponent("enemy_die_active", false);
+        enemy.setComponent("enemy_die_timer", 0.0f);
+        enemy.setComponent("enemy_die_duration", kEnemyDieDurationSeconds);
+        if (assets.enemyHit)
+        {
+            enemy.setComponent("enemy_hit_texture_ptr",
+                static_cast<std::uint64_t>(reinterpret_cast<std::uintptr_t>(assets.enemyHit)));
+        }
+        if (assets.enemyDie)
+        {
+            constexpr std::uint32_t kEnemyDieCols = 18;
+            constexpr std::uint32_t kEnemyDieRows = 1;
+            auto dieDims = textureDimensions(assets.enemyDie,
+                                             enemyFrameW * static_cast<float>(kEnemyDieCols),
+                                             enemyFrameH * static_cast<float>(kEnemyDieRows));
+            const float dieFrameW = dieDims.width / static_cast<float>(kEnemyDieCols);
+            const float dieFrameH = dieDims.height / static_cast<float>(kEnemyDieRows);
+            enemy.setComponent("enemy_die_texture_ptr",
+                static_cast<std::uint64_t>(reinterpret_cast<std::uintptr_t>(assets.enemyDie)));
+            enemy.setComponent("enemy_die_cols", kEnemyDieCols);
+            enemy.setComponent("enemy_die_rows", kEnemyDieRows);
+            enemy.setComponent("enemy_die_frame_w", dieFrameW);
+            enemy.setComponent("enemy_die_frame_h", dieFrameH);
+            enemy.setComponent("enemy_die_frame", static_cast<std::uint32_t>(0));
+        }
+        return enemy;
+    };
+
+    simulation.addEntity(makeEnemy(700.0f));
 }
 
 Entity* createPlayerEntity(Simulation& simulation, const SceneAssets& assets)
@@ -280,6 +341,9 @@ Entity* populateClientScene(Simulation& simulation, SDL_Renderer* renderer)
     assets.player = loadTexture(renderer, "media/darkworld_character_cainhurst_right.png");
     assets.playerIdle = loadTexture(renderer, "media/cainhurst_idle.png");
     assets.playerAttack = loadTexture(renderer, "media/cainhurst_action.png");
+    assets.enemy = loadTexture(renderer, "media/enemy.png");
+    assets.enemyHit = loadTexture(renderer, "media/enemy_hit.png");
+    assets.enemyDie = loadTexture(renderer, "media/enemy_die.png");
 
     populateEnvironmentEntities(simulation, assets, false);
     return createPlayerEntity(simulation, assets);

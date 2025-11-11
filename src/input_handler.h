@@ -9,6 +9,7 @@
 
 class World;
 class ReplayRecorder;
+class EventBus;
 
 namespace input_handler {
 
@@ -38,6 +39,8 @@ void setScalingController(scaling::Controller* controller, SDL_Renderer* rendere
 void setGameTimeline(loopy::time::Timeline* timeline);
 
 void setReplayRecorder(ReplayRecorder* recorder);
+
+void setEventBus(EventBus* bus);
 
 float getMoveSpeed();
 float getJumpImpulse();

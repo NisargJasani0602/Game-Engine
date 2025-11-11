@@ -2,7 +2,9 @@
 
 #include <SDL3/SDL.h>
 #include <SDL3_image/SDL_image.h>
+#include <algorithm>
 #include <cmath>
+#include <cstdint>
 
 namespace
 {
@@ -167,7 +169,71 @@ void RenderSystem::render(const std::vector<Entity>& entities, bool paused, cons
         dst.x -= static_cast<float>(camera.positionX);
         dst.y -= static_cast<float>(camera.positionY);
 
-        if (SDL_Texture* tex = e.getTexture())
+        SDL_Texture* tex = e.getTexture();
+        bool usingOverrideTexture = false;
+        if (const bool* dieActive = e.component<bool>("enemy_die_active"))
+        {
+            if (*dieActive)
+            {
+                if (const std::uint64_t* diePtr = e.component<std::uint64_t>("enemy_die_texture_ptr"))
+                {
+                    SDL_Texture* dieTex = reinterpret_cast<SDL_Texture*>(static_cast<std::uintptr_t>(*diePtr));
+                    if (dieTex)
+                    {
+                        tex = dieTex;
+                        usingOverrideTexture = true;
+
+                        const float* frameWComp = e.component<float>("enemy_die_frame_w");
+                        const float frameW = frameWComp ? *frameWComp : e.getWidth();
+                        const float* frameHComp = e.component<float>("enemy_die_frame_h");
+                        const float frameH = frameHComp ? *frameHComp : e.getHeight();
+                        const auto* colsComp = e.component<std::uint32_t>("enemy_die_cols");
+                        const std::uint32_t cols = colsComp ? std::max<std::uint32_t>(1, *colsComp) : 1;
+                        const auto* rowsComp = e.component<std::uint32_t>("enemy_die_rows");
+                        const std::uint32_t rows = rowsComp ? std::max<std::uint32_t>(1, *rowsComp) : 1;
+                        const std::uint32_t totalFrames = cols * rows;
+                        std::uint32_t frameIndex = 0;
+                        if (const auto* frameComp = e.component<std::uint32_t>("enemy_die_frame"))
+                        {
+                            const std::uint32_t maxFrame = totalFrames > 0 ? totalFrames - 1 : 0u;
+                            frameIndex = std::min(*frameComp, maxFrame);
+                        }
+                        std::uint32_t frameCol = cols > 0 ? frameIndex % cols : 0;
+                        std::uint32_t frameRow = cols > 0 ? frameIndex / cols : 0;
+
+                        src = SDL_FRect{
+                            frameCol * frameW,
+                            frameRow * frameH,
+                            frameW,
+                            frameH
+                        };
+
+                        dst.w = frameW * scale;
+                        dst.h = frameH * scale;
+                    }
+                }
+            }
+        }
+
+        if (!usingOverrideTexture)
+        {
+            if (const bool* hitActive = e.component<bool>("enemy_hit_active"))
+            {
+                if (*hitActive)
+                {
+                    if (const std::uint64_t* hitPtr = e.component<std::uint64_t>("enemy_hit_texture_ptr"))
+                    {
+                    SDL_Texture* hitTex = reinterpret_cast<SDL_Texture*>(static_cast<std::uintptr_t>(*hitPtr));
+                    if (hitTex)
+                    {
+                        tex = hitTex;
+                    }
+                }
+            }
+            }
+        }
+
+        if (tex)
         {
             bool renderWithRotation = false;
             double rotationAngle = 0.0;

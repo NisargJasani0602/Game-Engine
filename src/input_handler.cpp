@@ -1,10 +1,12 @@
 #include "input_handler.h"
 #include "input.h"
 
-#include <unordered_map>
 #include <algorithm>
+#include <cstdint>
+#include <unordered_map>
 
 #include "engine/world.h"
+#include "engine/event_bus.h"
 
 namespace input_handler {
 
@@ -18,6 +20,7 @@ static loopy::time::Timeline* gTimeline = nullptr;
 static World* gWorld = nullptr;
 static World::EntityId gControlledEntityId = World::InvalidId;
 static ReplayRecorder* gReplayRecorder = nullptr;
+static EventBus* gEventBus = nullptr;
 
 static float gMoveSpeed = 300.0f;   
 static float gJumpImpulse = 800.0f; 
@@ -67,6 +70,10 @@ void setReplayRecorder(ReplayRecorder* recorder) {
     gReplayRecorder = recorder;
 }
 
+void setEventBus(EventBus* bus) {
+    gEventBus = bus;
+}
+
 static const input_handler::KeyMap& keymapFor(const Entity* e) {
     if (e && gWorld) {
         const World::EntityId id = gWorld->idForEntity(e);
@@ -83,6 +90,78 @@ static Entity* resolveEntity(World::EntityId id) {
     return gWorld->getEntity(id);
 }
 
+static float entityScale(const Entity& ent)
+{
+    float scale = ent.getScale();
+    if (const float* componentScale = ent.component<float>("scale"))
+    {
+        scale = *componentScale;
+    }
+    return scale;
+}
+
+static SDL_FRect entityRect(const Entity& ent)
+{
+    float scale = entityScale(ent);
+    if (const SDL_FRect* bounds = ent.component<SDL_FRect>("bounds"))
+    {
+        return SDL_FRect{bounds->x, bounds->y, bounds->w * scale, bounds->h * scale};
+    }
+    return SDL_FRect{ent.getX(), ent.getY(), ent.getWidth() * scale, ent.getHeight() * scale};
+}
+
+static SDL_FRect expandedRect(const SDL_FRect& rect, float expandX, float expandY)
+{
+    return SDL_FRect{
+        rect.x - expandX,
+        rect.y - expandY,
+        rect.w + expandX * 2.0f,
+        rect.h + expandY * 2.0f
+    };
+}
+
+static bool rectsOverlap(const SDL_FRect& a, const SDL_FRect& b)
+{
+    return !(a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y);
+}
+
+static void notifyAttackEnemyHit(Entity& attacker)
+{
+    if (!gWorld || !gEventBus)
+    {
+        return;
+    }
+
+    const auto* attackIdComp = attacker.component<std::uint32_t>("attack_sequence_active");
+    if (!attackIdComp || *attackIdComp == 0)
+    {
+        return;
+    }
+    const std::uint32_t attackId = *attackIdComp;
+
+    const SDL_FRect attackerRect = expandedRect(entityRect(attacker), 25.0f, 10.0f);
+    for (auto& candidate : gWorld->entities())
+    {
+        if (&candidate == &attacker || candidate.isDisabled() || !candidate.isEnemy())
+        {
+            continue;
+        }
+
+        if (rectsOverlap(attackerRect, entityRect(candidate)))
+        {
+            const std::uint32_t* lastAttack = candidate.component<std::uint32_t>("enemy_last_hit_attack_id");
+            if (lastAttack && *lastAttack == attackId)
+            {
+                continue;
+            }
+
+            candidate.setComponent("enemy_last_hit_attack_id", attackId);
+            gEventBus->emit(EventBus::EventType::PlayerAttackEnemy, attacker, candidate);
+            break;
+        }
+    }
+}
+
 static void applyMovement(Entity* ent, const input_handler::KeyMap& km)
 {
     if (!ent) return;
@@ -93,8 +172,6 @@ static void applyMovement(Entity* ent, const input_handler::KeyMap& km)
     cmd.moveLeft = input::down(km.left);
     cmd.moveRight = input::down(km.right);
     cmd.jumpPressed = input::pressed(km.jump);
-
-    ent->setInputCommand(cmd);
 
     bool allowMovement = ent->isMovable();
     if (const bool* moveableFlag = ent->component<bool>("moveable"))
@@ -127,6 +204,8 @@ static void applyMovement(Entity* ent, const input_handler::KeyMap& km)
         ent->setJumping(true);
     }
 
+    const bool moveIntent = cmd.moveLeft || cmd.moveRight || cmd.moveUp || cmd.moveDown;
+
     // --- Attack latch timer ---
     constexpr float kAttackDurationSeconds = 0.35f;
     const float rawDt = gTimeline ? static_cast<float>(gTimeline->deltaSeconds()) : 0.0f;
@@ -139,23 +218,42 @@ static void applyMovement(Entity* ent, const input_handler::KeyMap& km)
     }
 
     bool attackPressed = input::pressed(SDL_SCANCODE_J);
+    cmd.attackPressed = attackPressed;
+    cmd.moveIntent = moveIntent;
+    ent->setInputCommand(cmd);
     if (attackPressed && attackTimer <= 0.0f)
     {
         attackTimer = kAttackDurationSeconds;
         ent->setComponent("attack_timer", attackTimer);
+        std::uint32_t attackSequence = 1;
+        if (const auto* counter = ent->component<std::uint32_t>("attack_sequence_counter"))
+        {
+            attackSequence = *counter + 1;
+        }
+        ent->setComponent("attack_sequence_counter", attackSequence);
+        ent->setComponent("attack_sequence_active", attackSequence);
         ent->setComponent("anim_state", 2);
         applyAnimationConfig(*ent, "anim_attack");
+        if (ent->isControllable())
+        {
+            notifyAttackEnemyHit(*ent);
+        }
         return;
     }
 
     if (attackTimer > 0.0f)
     {
+        if (ent->isControllable())
+        {
+            notifyAttackEnemyHit(*ent);
+        }
         attackTimer = std::max(0.0f, attackTimer - dt);
         ent->setComponent("attack_timer", attackTimer);
         if (attackTimer > 0.0f)
         {
             return;
         }
+        ent->setComponent("attack_sequence_active", static_cast<std::uint32_t>(0));
     }
 
     // --- three-state machine: 0=Idle, 1=Move, 2=Attack ---
