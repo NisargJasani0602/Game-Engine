@@ -23,6 +23,30 @@ Simulation::Simulation()
                             (void)platform;
                             player.setJumping(false);
                         });
+    
+    eventBus_.subscribe(EventBus::EventType::PlayerReachedCheckpoint,
+        [this](Entity& player, Entity& checkpoint) {
+            if (localPlayerId_.value != 0) {
+                const World::EntityId playerEntityId = world_.idForEntity(&player);
+                auto it = entityToPlayer_.find(playerEntityId);
+                if (it != entityToPlayer_.end() && it->second.value != localPlayerId_.value) {
+                    return;
+                }
+            }
+
+            const float checkpointScale = checkpoint.getScale();
+            const float checkpointWidth = checkpoint.getWidth() * checkpointScale;
+
+            const float playerScale = player.getScale();
+            const float playerWidth = player.getWidth() * playerScale;
+            const float playerHeight = player.getHeight() * playerScale;
+
+            const float spawnOffsetX = std::max(0.0f, (checkpointWidth - playerWidth) * 0.5f);
+            const float spawnX = checkpoint.getX() + spawnOffsetX;
+            const float spawnY = checkpoint.getY() - playerHeight - 4.0f;
+
+            setCheckpointSpawn(spawnX, spawnY);
+        });
 }
 
 World& Simulation::world()
@@ -94,6 +118,11 @@ PlayerId Simulation::registerPlayer(Entity* entity, PlayerId preferred)
     if (entity->componentValue("player_id") == nullptr)
     {
         entity->setComponent("player_id", static_cast<std::uint32_t>(assigned.value));
+    }
+    if (localPlayerId_.value == 0 || assigned.value == localPlayerId_.value)
+    {
+        checkpointSpawn_.x = entity->getX();
+        checkpointSpawn_.y = entity->getY();
     }
     return assigned;
 }
@@ -267,8 +296,8 @@ void Simulation::update(double fixedStepSeconds, std::uint64_t frame, bool pause
 
         if (e.isControllable() && e.isReset())
         {
-            e.setX(500);
-            e.setY(-100);
+            e.setX(checkpointSpawn_.x);
+            e.setY(checkpointSpawn_.y);
             e.setVelocityX(0);
             e.setVelocityY(0);
             e.setReset(false);
@@ -325,6 +354,17 @@ void Simulation::applyCommand(const PlayerCommand& command)
     entity->setVelocityX(command.vx);
     entity->setVelocityY(command.vy);
     entity->setJumping(command.jumping);
+}
+
+void Simulation::setCheckpointSpawn(float x, float y)
+{
+    checkpointSpawn_.x = x;
+    checkpointSpawn_.y = y;
+}
+
+SDL_FPoint Simulation::checkpointSpawn() const
+{
+    return checkpointSpawn_;
 }
 
 void Simulation::applySnapshot(const SimulationSnapshot& snapshot, bool includePlayers)

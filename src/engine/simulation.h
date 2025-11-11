@@ -5,7 +5,7 @@
 #include <vector>
 #include <functional>
 #include <functional>
-
+#include <SDL3/SDL.h>
 #include "world.h"
 #include "physics.h"
 #include "collision.h"
@@ -47,6 +47,8 @@ public:
     void setRemotePlayerFactory(std::function<Entity*(PlayerId)> factory);
     void setLocalPlayerId(PlayerId id);
     PlayerId localPlayerId() const;
+    void setCheckpointSpawn(float x, float y);
+    SDL_FPoint checkpointSpawn() const;
     void setApplyLocalSnapshots(bool enable);
     bool applyLocalSnapshots() const;
 
@@ -67,6 +69,7 @@ private:
     Mode mode_ = Mode::Authority;
     std::function<Entity*(PlayerId)> remotePlayerFactory_;
     PlayerId localPlayerId_{};
+    SDL_FPoint checkpointSpawn_{500.0f, -100.0f};
     bool applyLocalSnapshots_ = false;
 
     void applyCommand(const PlayerCommand& command);
