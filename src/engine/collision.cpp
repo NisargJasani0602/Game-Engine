@@ -8,11 +8,11 @@
 
 
 inline bool wouldCollideWithAny(const CollisionSystem& system,
-                                Entity* moving, std::vector<Entity>& entities,
+                                Entity* moving, World& world, std::vector<Entity>& entities,
                                 float newX, float newY,
                                 float* outMaxPenX = nullptr, float* outMaxPenY = nullptr,
                                 float dirX = 0.0f, float dirY = 0.0f,
-                                EventBus* eventBus = nullptr);
+                                events::EventManager* eventManager = nullptr);
 
 static inline SDL_FRect makeRect(const Entity &e) {
     if (const SDL_FRect* bounds = e.component<SDL_FRect>("bounds")) {
@@ -31,9 +31,9 @@ static inline SDL_FRect makeRect(const Entity &e) {
     return SDL_FRect{ e.getX(), e.getY(), e.getWidth() * scale, e.getHeight() * scale };
 }
 
-void CollisionSystem::resolve(Entity& e, std::vector<Entity>& entities,
+void CollisionSystem::resolve(Entity& e, World& world, std::vector<Entity>& entities,
                               float targetX, float targetY, float targetVx, float targetVy,
-                              EventBus* eventBus) const {
+                              events::EventManager* eventManager) const {
     float x = e.getX();
     float y = e.getY();
     float prevVx = e.getVelocityX();
@@ -50,7 +50,7 @@ void CollisionSystem::resolve(Entity& e, std::vector<Entity>& entities,
     bool collidedX = false;
     if (dirX != 0.0f) {
         float maxPenX = 0.0f;
-        collidedX = wouldCollideWithAny(*this, &e, entities, targetX, y, &maxPenX, nullptr, dirX, 0.0f, eventBus);
+        collidedX = wouldCollideWithAny(*this, &e, world, entities, targetX, y, &maxPenX, nullptr, dirX, 0.0f, eventManager);
         if (!collidedX) {
             x = targetX;
         } else {
@@ -65,7 +65,7 @@ void CollisionSystem::resolve(Entity& e, std::vector<Entity>& entities,
     bool collidedY = false;
     if (dirY != 0.0f) {
         float maxPenY = 0.0f;
-        collidedY = wouldCollideWithAny(*this, &e, entities, x, targetY, nullptr, &maxPenY, 0.0f, dirY, eventBus);
+        collidedY = wouldCollideWithAny(*this, &e, world, entities, x, targetY, nullptr, &maxPenY, 0.0f, dirY, eventManager);
         if (!collidedY) {
             y = targetY;
         } else {
@@ -83,7 +83,7 @@ void CollisionSystem::resolve(Entity& e, std::vector<Entity>& entities,
         if (pushDir != 0.0f)
         {
             const float nx = x + pushDir * push;
-            if (!wouldCollideWithAny(*this, &e, entities, nx, y, nullptr, nullptr, pushDir, 0.0f, eventBus))
+            if (!wouldCollideWithAny(*this, &e, world, entities, nx, y, nullptr, nullptr, pushDir, 0.0f, eventManager))
             {
                 x = nx;
             }
@@ -103,11 +103,11 @@ void CollisionSystem::resolve(Entity& e, std::vector<Entity>& entities,
 
 
 inline bool wouldCollideWithAny(const CollisionSystem& system,
-                                Entity* moving, std::vector<Entity>& entities,
+                                Entity* moving, World& world, std::vector<Entity>& entities,
                                 float newX, float newY,
                                 float* outMaxPenX, float* outMaxPenY,
                                 float dirX, float dirY,
-                                EventBus* eventBus) {
+                                events::EventManager* eventManager) {
     if (!moving) return false;
     Entity next = *moving;
     next.setX(newX);
@@ -119,6 +119,28 @@ inline bool wouldCollideWithAny(const CollisionSystem& system,
     float maxPenX = 0.0f;
     float maxPenY = 0.0f;
 
+    auto queueCollisionEvent = [&](Entity& mover, Entity& collider, bool isCheckpoint) {
+        if (!eventManager || !mover.isControllable())
+        {
+            return;
+        }
+
+        const World::EntityId moverId = world.idForEntity(&mover);
+        const World::EntityId otherId = world.idForEntity(&collider);
+        if (moverId == World::InvalidId || otherId == World::InvalidId)
+        {
+            return;
+        }
+
+        events::CollisionEvent evt;
+        evt.subjectId = moverId;
+        evt.otherId = otherId;
+        evt.otherIsEnemy = collider.isEnemy();
+        evt.otherIsPlatform = collider.isPlatform();
+        evt.triggeredCheckpoint = isCheckpoint;
+        eventManager->queue(std::move(evt), events::EventPriority::High);
+    };
+
     for (auto& other : entities) {
         if(other.isDisabled()) continue;
         if (&other == moving) continue;
@@ -128,8 +150,10 @@ inline bool wouldCollideWithAny(const CollisionSystem& system,
         const bool* checkpointFlag = other.component<bool>("checkpoint");
         const bool isCheckpoint = checkpointFlag && *checkpointFlag;
 
-        if(eventBus && moving->isControllable() && isCheckpoint) {
-            eventBus->emit(EventBus::EventType::PlayerReachedCheckpoint, *moving, other);
+        if (eventManager && moving->isControllable() &&
+            (isCheckpoint || other.isEnemy() || other.isPlatform()))
+        {
+            queueCollisionEvent(*moving, other, isCheckpoint);
         }
 
         const bool otherCollidable = other.isCollidable();
@@ -141,26 +165,7 @@ inline bool wouldCollideWithAny(const CollisionSystem& system,
         
         const SDL_FRect orc = makeRect(other);
 
-        if(eventBus && moving->isControllable()) {
-            if(other.isEnemy()) {
-                eventBus->emit(EventBus::EventType::PlayerHitEnemy, *moving, other);
-            }
-            if(other.isPlatform()) {
-                eventBus->emit(EventBus::EventType::PlayerOnPlatform, *moving, other);
-            }
-            if (const bool* checkpointFlag = other.component<bool>("checkpoint"))
-            {
-                if (*checkpointFlag)
-                {
-                    eventBus->emit(EventBus::EventType::PlayerReachedCheckpoint, *moving, other);
-                }
-            }
-        }
-        if (moving->isControllable() && other.isPlatform())
-        {
-            moving->setJumping(false);
-        }
-        if (eventBus)
+        if (eventManager)
         {
             other.getUpdateFunction()(other);
         }

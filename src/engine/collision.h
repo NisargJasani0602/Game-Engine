@@ -6,16 +6,17 @@
 #include <vector>
 
 #include "entity.h"
-#include "event_bus.h"
+#include "event_manager.h"
+#include "world.h"
 
 class CollisionSystem
 {
 public:
     std::pair<bool, bool> overlaps(const Entity& a, const Entity& b) const;
 
-    void resolve(Entity& entity, std::vector<Entity>& entities,
+    void resolve(Entity& entity, World& world, std::vector<Entity>& entities,
                  float targetX, float targetY, float targetVx, float targetVy,
-                 EventBus* eventBus) const;
+                 events::EventManager* eventManager) const;
 };
 
 #endif

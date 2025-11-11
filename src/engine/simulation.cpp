@@ -1,6 +1,7 @@
 #include "simulation.h"
 
 #include <algorithm>
+#include <utility>
 #include "animation_config.h"
 
 namespace
@@ -12,41 +13,71 @@ constexpr float kCommandJumpImpulse = 800.0f;
 Simulation::Simulation()
     : physicsSystem_(Physics::system())
 {
-    eventBus_.subscribe(EventBus::EventType::PlayerHitEnemy,
-                        [](Entity& player, Entity& enemy) {
-                            (void)enemy;
-                            player.setReset(true);
-                        });
-
-    eventBus_.subscribe(EventBus::EventType::PlayerOnPlatform,
-                        [](Entity& player, Entity& platform) {
-                            (void)platform;
-                            player.setJumping(false);
-                        });
-    
-    eventBus_.subscribe(EventBus::EventType::PlayerReachedCheckpoint,
-        [this](Entity& player, Entity& checkpoint) {
-            if (localPlayerId_.value != 0) {
-                const World::EntityId playerEntityId = world_.idForEntity(&player);
-                auto it = entityToPlayer_.find(playerEntityId);
-                if (it != entityToPlayer_.end() && it->second.value != localPlayerId_.value) {
-                    return;
-                }
+    eventManager_.subscribe<events::CollisionEvent>(
+        [this](const events::CollisionEvent& evt) {
+            Entity* mover = world_.getEntity(evt.subjectId);
+            Entity* other = world_.getEntity(evt.otherId);
+            if (!mover)
+            {
+                return;
             }
 
-            const float checkpointScale = checkpoint.getScale();
-            const float checkpointWidth = checkpoint.getWidth() * checkpointScale;
+            if (evt.otherIsEnemy && mover->isControllable())
+            {
+                events::DeathEvent death;
+                death.victimId = evt.subjectId;
+                death.killerId = evt.otherId;
+                death.owner = playerForEntity(evt.subjectId);
+                death.cause = events::DeathCause::EnemyCollision;
+                eventManager_.queue(std::move(death), events::EventPriority::Critical);
+            }
 
-            const float playerScale = player.getScale();
-            const float playerWidth = player.getWidth() * playerScale;
-            const float playerHeight = player.getHeight() * playerScale;
+            if (evt.otherIsPlatform && mover->isControllable())
+            {
+                mover->setJumping(false);
+            }
 
-            const float spawnOffsetX = std::max(0.0f, (checkpointWidth - playerWidth) * 0.5f);
-            const float spawnX = checkpoint.getX() + spawnOffsetX;
-            const float spawnY = checkpoint.getY() - playerHeight - 4.0f;
+            if (evt.triggeredCheckpoint && mover->isControllable() && other)
+            {
+                if (localPlayerId_.value != 0)
+                {
+                    const PlayerId owner = playerForEntity(evt.subjectId);
+                    if (owner.value != 0 && owner.value != localPlayerId_.value)
+                    {
+                        return;
+                    }
+                }
 
-            setCheckpointSpawn(spawnX, spawnY);
-        });
+                const float checkpointScale = other->getScale();
+                const float checkpointWidth = other->getWidth() * checkpointScale;
+
+                const float playerScale = mover->getScale();
+                const float playerWidth = mover->getWidth() * playerScale;
+                const float playerHeight = mover->getHeight() * playerScale;
+
+                const float spawnOffsetX = std::max(0.0f, (checkpointWidth - playerWidth) * 0.5f);
+                const float spawnX = other->getX() + spawnOffsetX;
+                const float spawnY = other->getY() - playerHeight - 4.0f;
+
+                setCheckpointSpawn(spawnX, spawnY);
+            }
+        },
+        events::EventPriority::High);
+
+    eventManager_.subscribe<events::DeathEvent>(
+        [this](const events::DeathEvent& evt) {
+            Entity* victim = world_.getEntity(evt.victimId);
+            if (!victim && evt.owner.value != 0)
+            {
+                victim = entityForPlayer(evt.owner);
+            }
+            if (!victim)
+            {
+                return;
+            }
+            victim->setReset(true);
+        },
+        events::EventPriority::Low);
 }
 
 World& Simulation::world()
@@ -59,9 +90,14 @@ const World& Simulation::world() const
     return world_;
 }
 
-EventBus& Simulation::eventBus()
+events::EventManager& Simulation::eventManager()
 {
-    return eventBus_;
+    return eventManager_;
+}
+
+const events::EventManager& Simulation::eventManager() const
+{
+    return eventManager_;
 }
 
 PhysicsSystem& Simulation::physics()
@@ -124,6 +160,20 @@ PlayerId Simulation::registerPlayer(Entity* entity, PlayerId preferred)
         checkpointSpawn_.x = entity->getX();
         checkpointSpawn_.y = entity->getY();
     }
+
+    if (Entity* resolved = world_.getEntity(entityId))
+    {
+        events::SpawnEvent spawn;
+        spawn.entityId = entityId;
+        spawn.owner = assigned;
+        spawn.x = resolved->getX();
+        spawn.y = resolved->getY();
+        const auto priority = (mode_ == Mode::Authority)
+                                  ? events::EventPriority::High
+                                  : events::EventPriority::Low;
+        eventManager_.queue(std::move(spawn), priority);
+    }
+
     return assigned;
 }
 
@@ -141,6 +191,21 @@ Entity* Simulation::entityForPlayer(PlayerId id)
     }
 
     return world_.getEntity(it->second);
+}
+
+PlayerId Simulation::playerForEntity(World::EntityId id) const
+{
+    if (id == World::InvalidId)
+    {
+        return {};
+    }
+
+    auto it = entityToPlayer_.find(id);
+    if (it != entityToPlayer_.end())
+    {
+        return it->second;
+    }
+    return {};
 }
 
 void Simulation::removePlayer(PlayerId id)
@@ -328,10 +393,10 @@ void Simulation::update(double fixedStepSeconds, std::uint64_t frame, bool pause
 
         auto states = physicsSystem_.integrate(e, fixedStep);
         const PhysicsState& target = states.second;
-        collisionSystem_.resolve(e, world_.entities(),
+        collisionSystem_.resolve(e, world_, world_.entities(),
                                  target.x, target.y,
                                  target.vx, target.vy,
-                                 &eventBus_);
+                                 &eventManager_);
     }
 }
 
@@ -447,6 +512,7 @@ void Simulation::applySnapshot(const SimulationSnapshot& snapshot, bool includeP
         }
         removePlayer(removedId);
     }
+
 }
 
 SimulationSnapshot Simulation::snapshot(std::uint64_t frame, bool includePlayers) const

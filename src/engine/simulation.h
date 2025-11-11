@@ -11,7 +11,7 @@
 #include "collision.h"
 #include "animation_system.h"
 #include "path_system.h"
-#include "event_bus.h"
+#include "event_manager.h"
 #include "command_queue.h"
 #include "snapshot.h"
 
@@ -29,7 +29,8 @@ public:
     World& world();
     const World& world() const;
 
-    EventBus& eventBus();
+    events::EventManager& eventManager();
+    const events::EventManager& eventManager() const;
     PhysicsSystem& physics();
     CommandQueue& commandQueue();
     Entity* addEntity(const Entity& entity);
@@ -41,6 +42,7 @@ public:
 
     PlayerId registerPlayer(Entity* entity, PlayerId preferred = {});
     Entity* entityForPlayer(PlayerId id);
+    PlayerId playerForEntity(World::EntityId id) const;
     void removePlayer(PlayerId id);
     void setMode(Mode mode);
     Mode mode() const;
@@ -58,7 +60,7 @@ private:
     CollisionSystem collisionSystem_;
     AnimationSystem animationSystem_;
     PathSystem pathSystem_;
-    EventBus eventBus_;
+    mutable events::EventManager eventManager_;
     CommandQueue commandQueue_;
     std::unordered_map<std::uint32_t, World::EntityId> playerToEntity_;
     std::unordered_map<World::EntityId, PlayerId> entityToPlayer_;

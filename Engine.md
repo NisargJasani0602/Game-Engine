@@ -78,6 +78,31 @@ This design allowed us to move beyond SDL’s built-in `HasIntersection` (which 
 
 ---
 
+### Event Management System  
+We introduced a dedicated `events::EventManager` (`src/engine/event_manager.*`) to decouple gameplay systems and keep event recursion off the call stack. The manager owns a priority queue ordered first by `EventPriority`, then by `Timeline` timestamp, and finally by a monotonic sequence number so that `queue()` is O(1) and `process()` drains events safely once per frame.  
+
+**Design decisions covered**  
+1. **Event Representation** – All events derive from `EventPayload` and carry metadata (timestamp from `Timeline`, priority, replication flags). Concrete types include `CollisionEvent`, `DeathEvent`, `SpawnEvent`, and `InputEvent`, giving us the four required gameplay signals.  
+2. **Event Registration** – Systems subscribe via `EventManager::subscribe<T>()`, allowing simulation, engine, or UI layers to register handlers and filter on minimum priority. Registrations are stored per-type and can be removed with `unsubscribe()`.  
+3. **Event Raising** – Producers call `queue()` which adds an event to the heap instead of calling listeners synchronously (avoiding recursive stack overflow). Collision resolution, player spawning, and input translation all raise the new events without knowing who will consume them.  
+4. **Event Handling** – The main loops on both the client (`Engine::run`) and server (`ServerApp::tick`) call `simulation.eventManager().process()` once per frame, ensuring deterministic dispatch in FIFO order for equal priorities. Subscribers mutate the world (e.g., respawning players on `DeathEvent`) only when it is safe to do so.  
+
+**In-engine usage**  
+- `CollisionSystem` queues `CollisionEvent`s when a controllable body contacts an enemy, platform, or checkpoint; the simulation reacts by clearing jump states, updating checkpoints, or emitting a `DeathEvent`.  
+- `Simulation::registerPlayer` raises `SpawnEvent`s so HUD/UI/gameplay hooks can react to new players without touching the spawning code.  
+- `input_handler` publishes `InputEvent`s whenever a command changes, keeping UI and replay tools in sync without tying them to SDL events.  
+- A dedicated `ReplayEvent` drives the record/playback workflow: key presses enqueue replay control actions, the `ReplayRecorder` subscribes through the manager, and per-frame snapshot ticks arrive as events instead of direct calls, satisfying the “evented recording” requirement.  
+
+This queuing model mirrors the “queueEvent/processEvents” flow described in the brief, flattening what used to be recursive `emit()` chains into a timeline-driven loop.  
+
+📄 **References**  
+- `src/engine/event_manager.*` (core system, serialization helpers)  
+- `src/engine/simulation.cpp` (event registrations, snapshot integration)  
+- `src/engine/collision.cpp`, `src/input_handler.cpp`, `src/game/scene_factory.cpp` (event producers)  
+- `src/network/server_network.cpp`, `src/network/client_network.cpp` (network replication format)  
+
+---
+
 ### Scaling System  
 The scaling system gives flexibility across resolutions and rendering styles, implemented in the `ScalingMode` class.  
 

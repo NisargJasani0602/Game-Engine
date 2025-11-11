@@ -77,6 +77,10 @@ bool Engine::init(const char *title, int width, int height)
     renderSystem_.setRenderer(renderer_);
     scaler_.init(window_, renderer_, width, height, simulation_.world().entities());
     input_handler::setScalingController(&scaler_, renderer_, &simulation_.world().entities());
+    input_handler::setEventSystem(&simulation_.eventManager(),
+                                  [this](World::EntityId id) {
+                                      return simulation_.playerForEntity(id);
+                                  });
     camera = Camera(width, height);
     simulation_.setRemotePlayerFactory([this](PlayerId id) {
         return scene::spawnClientRemotePlayer(simulation_, renderer_, id);
@@ -104,9 +108,42 @@ void Engine::run()
     realTimeline.start();
     gameTimeline.start();
     input_handler::setGameTimeline(&gameTimeline);
+    simulation_.eventManager().setTimeline(&gameTimeline);
 
     ReplayRecorder replayRecorder(&gameTimeline, simulation_);
     input_handler::setReplayRecorder(&replayRecorder);
+    auto replayHandlerId = simulation_.eventManager().subscribe<events::ReplayEvent>(
+        [&replayRecorder](const events::ReplayEvent& evt) {
+            ReplayRecorder::Event mapped;
+            mapped.frame = evt.frame;
+            switch (evt.action)
+            {
+                case events::ReplayAction::StartRecording:
+                    mapped.type = ReplayRecorder::EventType::StartRecording;
+                    break;
+                case events::ReplayAction::StopRecording:
+                    mapped.type = ReplayRecorder::EventType::StopRecording;
+                    break;
+                case events::ReplayAction::PlayRecording:
+                    mapped.type = ReplayRecorder::EventType::PlayRecording;
+                    break;
+                case events::ReplayAction::ReplayComplete:
+                    mapped.type = ReplayRecorder::EventType::ReplayComplete;
+                    break;
+                case events::ReplayAction::Snapshot:
+                    mapped.type = ReplayRecorder::EventType::Snapshot;
+                    break;
+            }
+            replayRecorder.on_event(mapped);
+        },
+        events::EventPriority::Background);
+
+    auto queueReplayAction = [this](events::ReplayAction action, std::uint64_t frame) {
+        events::ReplayEvent evt;
+        evt.action = action;
+        evt.frame = frame;
+        simulation_.eventManager().queue(std::move(evt), events::EventPriority::Low);
+    };
 
     double accumulator = 0.0;
 
@@ -137,25 +174,25 @@ void Engine::run()
                 if (key == SDLK_R && !replayRecorder.isRecording() && !replayRecorder.isReplaying())
                 {
                     SDL_Log("ReplayRecorder: Start Recording");
-                    replayRecorder.on_event({ReplayRecorder::EventType::StartRecording, static_cast<std::uint64_t>(frame)});
+                    queueReplayAction(events::ReplayAction::StartRecording, static_cast<std::uint64_t>(frame));
                 }
                 else if (key == SDLK_T)
                 {
                     if (replayRecorder.isRecording())
                     {
                         SDL_Log("ReplayRecorder: Stop Recording");
-                        replayRecorder.on_event({ReplayRecorder::EventType::StopRecording, static_cast<std::uint64_t>(frame)});
+                        queueReplayAction(events::ReplayAction::StopRecording, static_cast<std::uint64_t>(frame));
                     }
                     else if (replayRecorder.isReplaying())
                     {
                         SDL_Log("ReplayRecorder: Cancel Replay");
-                        replayRecorder.on_event({ReplayRecorder::EventType::ReplayComplete, static_cast<std::uint64_t>(frame)});
+                        queueReplayAction(events::ReplayAction::ReplayComplete, static_cast<std::uint64_t>(frame));
                     }
                 }
                 else if (key == SDLK_Y && !replayRecorder.isRecording() && !replayRecorder.isReplaying())
                 {
                     SDL_Log("ReplayRecorder: Play Recording");
-                    replayRecorder.on_event({ReplayRecorder::EventType::PlayRecording, static_cast<std::uint64_t>(frame)});
+                    queueReplayAction(events::ReplayAction::PlayRecording, static_cast<std::uint64_t>(frame));
                 }
             }
             input_handler::handleEvent(event);
@@ -283,8 +320,10 @@ void Engine::run()
 
         if (!input_handler::isPaused() || isReplaying)
         {
-            replayRecorder.on_event({ReplayRecorder::EventType::Snapshot, static_cast<std::uint64_t>(frame)});
+            queueReplayAction(events::ReplayAction::Snapshot, static_cast<std::uint64_t>(frame));
         }
+
+        simulation_.eventManager().process();
 
         auto& entities = simulation_.world().entities();
 
@@ -348,6 +387,7 @@ void Engine::run()
     }
 
     input_handler::setReplayRecorder(nullptr);
+    simulation_.eventManager().unsubscribe(replayHandlerId);
 }
 
 void Engine::cleanup()

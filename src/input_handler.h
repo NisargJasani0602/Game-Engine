@@ -1,7 +1,10 @@
 #pragma once
 
+#include <functional>
+
 #include <SDL3/SDL.h>
 #include "engine/entity.h"
+#include "engine/net_types.h"
 #include "engine/scaling.h"
 #include "engine/time/timeline.h"
 #include "engine/animation_config.h"
@@ -9,6 +12,10 @@
 
 class World;
 class ReplayRecorder;
+namespace events
+{
+class EventManager;
+}
 
 namespace input_handler {
 
@@ -38,6 +45,9 @@ void setScalingController(scaling::Controller* controller, SDL_Renderer* rendere
 void setGameTimeline(loopy::time::Timeline* timeline);
 
 void setReplayRecorder(ReplayRecorder* recorder);
+
+void setEventSystem(events::EventManager* manager,
+                    std::function<PlayerId(World::EntityId)> playerResolver);
 
 float getMoveSpeed();
 float getJumpImpulse();

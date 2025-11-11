@@ -12,7 +12,7 @@ add_subdirectory(vendored/SDL_image EXCLUDE_FROM_ALL)
 
 add_library(simcore
   ./src/engine/simulation.cpp
-  ./src/engine/event_bus.cpp
+  ./src/engine/event_manager.cpp
   ./src/engine/command_queue.cpp
   ./src/engine/animation_system.cpp
   ./src/engine/path_system.cpp

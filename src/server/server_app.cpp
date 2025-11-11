@@ -22,6 +22,7 @@ void ServerApp::start()
     running_ = true;
     realTimeline_.start();
     gameTimeline_.start();
+    simulation_.eventManager().setTimeline(&gameTimeline_);
     network_.start("tcp://*:5555", "tcp://*:5556");
 }
 
@@ -83,6 +84,8 @@ void ServerApp::tick()
         }
         network_.broadcastSnapshot(snap);
     }
+
+    simulation_.eventManager().process();
 
     if (accumulator_ < currentStep)
     {

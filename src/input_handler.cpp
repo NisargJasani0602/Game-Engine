@@ -3,7 +3,9 @@
 
 #include <unordered_map>
 #include <algorithm>
+#include <utility>
 
+#include "engine/event_manager.h"
 #include "engine/world.h"
 
 namespace input_handler {
@@ -18,6 +20,8 @@ static loopy::time::Timeline* gTimeline = nullptr;
 static World* gWorld = nullptr;
 static World::EntityId gControlledEntityId = World::InvalidId;
 static ReplayRecorder* gReplayRecorder = nullptr;
+static events::EventManager* gEventManager = nullptr;
+static std::function<PlayerId(World::EntityId)> gPlayerResolver;
 
 static float gMoveSpeed = 300.0f;   
 static float gJumpImpulse = 800.0f; 
@@ -67,6 +71,25 @@ void setReplayRecorder(ReplayRecorder* recorder) {
     gReplayRecorder = recorder;
 }
 
+void setEventSystem(events::EventManager* manager,
+                    std::function<PlayerId(World::EntityId)> playerResolver)
+{
+    gEventManager = manager;
+    gPlayerResolver = std::move(playerResolver);
+}
+
+static void queueReplayAction(events::ReplayAction action, std::uint64_t frame = 0)
+{
+    if (!gEventManager)
+    {
+        return;
+    }
+    events::ReplayEvent evt;
+    evt.action = action;
+    evt.frame = frame;
+    gEventManager->queue(std::move(evt), events::EventPriority::Normal);
+}
+
 static const input_handler::KeyMap& keymapFor(const Entity* e) {
     if (e && gWorld) {
         const World::EntityId id = gWorld->idForEntity(e);
@@ -95,6 +118,19 @@ static void applyMovement(Entity* ent, const input_handler::KeyMap& km)
     cmd.jumpPressed = input::pressed(km.jump);
 
     ent->setInputCommand(cmd);
+
+    if (gEventManager && gWorld && ent)
+    {
+        const World::EntityId entityId = gWorld->idForEntity(ent);
+        if (entityId != World::InvalidId)
+        {
+            events::InputEvent evt;
+            evt.entityId = entityId;
+            evt.playerId = gPlayerResolver ? gPlayerResolver(entityId) : PlayerId{};
+            evt.command = cmd;
+            gEventManager->queue(std::move(evt), events::EventPriority::Low);
+        }
+    }
 
     bool allowMovement = ent->isMovable();
     if (const bool* moveableFlag = ent->component<bool>("moveable"))
@@ -198,7 +234,7 @@ void handleInput()
     {
         if (input::pressed(SDL_SCANCODE_T))
         {
-            gReplayRecorder->on_event({ReplayRecorder::EventType::ReplayComplete, 0});
+            queueReplayAction(events::ReplayAction::ReplayComplete);
         }
         return;
     }
