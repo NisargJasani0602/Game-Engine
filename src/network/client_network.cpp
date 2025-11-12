@@ -402,6 +402,25 @@ void ClientNetwork::snapshotThreadFn()
             }
         }
 
+        if (offset + sizeof(std::uint32_t) <= size)
+        {
+            std::uint32_t eventCount = 0;
+            std::memcpy(&eventCount, data + offset, sizeof(eventCount));
+            offset += sizeof(eventCount);
+
+            snapshot.events.resize(eventCount);
+            for (std::uint32_t i = 0; i < eventCount; ++i)
+            {
+                if (offset + sizeof(events::NetworkEventPacket) > size)
+                {
+                    snapshot.events.resize(i);
+                    break;
+                }
+                std::memcpy(&snapshot.events[i], data + offset, sizeof(events::NetworkEventPacket));
+                offset += sizeof(events::NetworkEventPacket);
+            }
+        }
+
         {
             std::lock_guard<std::mutex> lock(snapshotMutex_);
             latestSnapshot_ = snapshot;

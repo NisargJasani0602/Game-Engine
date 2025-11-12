@@ -117,106 +117,24 @@ static void applyMovement(Entity* ent, const input_handler::KeyMap& km)
     cmd.moveRight = input::down(km.right);
     cmd.jumpPressed = input::pressed(km.jump);
 
-    ent->setInputCommand(cmd);
-
-    if (gEventManager && gWorld && ent)
+    if (!gEventManager || !gWorld)
     {
-        const World::EntityId entityId = gWorld->idForEntity(ent);
-        if (entityId != World::InvalidId)
-        {
-            events::InputEvent evt;
-            evt.entityId = entityId;
-            evt.playerId = gPlayerResolver ? gPlayerResolver(entityId) : PlayerId{};
-            evt.command = cmd;
-            gEventManager->queue(std::move(evt), events::EventPriority::Low);
-        }
-    }
-
-    bool allowMovement = ent->isMovable();
-    if (const bool* moveableFlag = ent->component<bool>("moveable"))
-    {
-        allowMovement = *moveableFlag;
-    }
-
-    if (!allowMovement)
-    {
-        ent->setVelocityX(0.0f);
-        if (!ent->getisAffectedByGravity())
-        {
-            ent->setVelocityY(0.0f);
-        }
         return;
     }
 
-    float vx = 0.0f;
-    if (cmd.moveLeft && !cmd.moveRight)  vx = -gMoveSpeed;
-    if (cmd.moveRight && !cmd.moveLeft)  vx =  gMoveSpeed;
-    ent->setVelocityX(vx);
-
-    if (!ent->getisAffectedByGravity()) {
-        float vy = 0.0f;
-        if (cmd.moveUp && !cmd.moveDown)    vy = -gMoveSpeed;
-        if (cmd.moveDown && !cmd.moveUp)    vy =  gMoveSpeed;
-        ent->setVelocityY(vy);
-    } else if (cmd.jumpPressed && !ent->isJumping()) {
-        ent->setVelocityY(-gJumpImpulse);
-        ent->setJumping(true);
-    }
-
-    // --- Attack latch timer ---
-    constexpr float kAttackDurationSeconds = 0.35f;
-    const float rawDt = gTimeline ? static_cast<float>(gTimeline->deltaSeconds()) : 0.0f;
-    const float dt = rawDt > 0.0f ? rawDt : (1.0f / 60.0f);
-
-    float attackTimer = 0.0f;
-    if (const float* timer = ent->component<float>("attack_timer"))
+    const World::EntityId entityId = gWorld->idForEntity(ent);
+    if (entityId == World::InvalidId)
     {
-        attackTimer = *timer;
-    }
-
-    bool attackPressed = input::pressed(SDL_SCANCODE_J);
-    if (attackPressed && attackTimer <= 0.0f)
-    {
-        attackTimer = kAttackDurationSeconds;
-        ent->setComponent("attack_timer", attackTimer);
-        ent->setComponent("anim_state", 2);
-        applyAnimationConfig(*ent, "anim_attack");
         return;
     }
 
-    if (attackTimer > 0.0f)
-    {
-        attackTimer = std::max(0.0f, attackTimer - dt);
-        ent->setComponent("attack_timer", attackTimer);
-        if (attackTimer > 0.0f)
-        {
-            return;
-        }
-    }
-
-    // --- three-state machine: 0=Idle, 1=Move, 2=Attack ---
-
-    const Entity::InputCommand& c = ent->getInputCommand();
-    int wanted = 0; // Idle
-    if (attackPressed) {
-        wanted = 2; // Attack takes precedence this frame
-    } else if (c.moveLeft || c.moveRight || c.moveUp || c.moveDown) {
-        wanted = 1; // Move
-    }
-
-    // read current
-    int current = 0;
-    if (auto s = ent->component<int>("anim_state")) current = *s;
-
-    // swap if changed
-    if (wanted != current) {
-        ent->setComponent("anim_state", wanted);
-        switch (wanted) {
-            case 2: applyAnimationConfig(*ent, "anim_attack"); break;
-            case 1: applyAnimationConfig(*ent, "anim_move");   break;
-            default:applyAnimationConfig(*ent, "anim_idle");   break;
-        }
-    }
+    events::InputEvent evt;
+    evt.entityId = entityId;
+    evt.playerId = gPlayerResolver ? gPlayerResolver(entityId) : PlayerId{};
+    evt.command = cmd;
+    evt.frame = static_cast<std::uint64_t>(SDL_GetTicks());
+    evt.replicated = false;
+    gEventManager->queue(std::move(evt), events::EventPriority::Low);
 
 }
 

@@ -8,6 +8,28 @@ namespace
 {
 constexpr float kCommandMoveSpeed = 300.0f;
 constexpr float kCommandJumpImpulse = 800.0f;
+
+std::uint8_t encodeInputBits(const Entity::InputCommand& cmd)
+{
+    std::uint8_t bits = 0;
+    bits |= cmd.moveLeft ? (1 << 0) : 0;
+    bits |= cmd.moveRight ? (1 << 1) : 0;
+    bits |= cmd.moveUp ? (1 << 2) : 0;
+    bits |= cmd.moveDown ? (1 << 3) : 0;
+    bits |= cmd.jumpPressed ? (1 << 4) : 0;
+    return bits;
+}
+
+Entity::InputCommand decodeInputBits(std::uint8_t bits)
+{
+    Entity::InputCommand cmd;
+    cmd.moveLeft = (bits & (1 << 0)) != 0;
+    cmd.moveRight = (bits & (1 << 1)) != 0;
+    cmd.moveUp = (bits & (1 << 2)) != 0;
+    cmd.moveDown = (bits & (1 << 3)) != 0;
+    cmd.jumpPressed = (bits & (1 << 4)) != 0;
+    return cmd;
+}
 }
 
 Simulation::Simulation()
@@ -76,6 +98,16 @@ Simulation::Simulation()
                 return;
             }
             victim->setReset(true);
+        },
+        events::EventPriority::Low);
+
+    eventManager_.subscribe<events::InputEvent>(
+        [this](const events::InputEvent& evt) {
+            if (mode_ == Mode::Authority)
+            {
+                return;
+            }
+            handleInputEvent(evt);
         },
         events::EventPriority::Low);
 }
@@ -172,6 +204,7 @@ PlayerId Simulation::registerPlayer(Entity* entity, PlayerId preferred)
                                   ? events::EventPriority::High
                                   : events::EventPriority::Low;
         eventManager_.queue(std::move(spawn), priority);
+
     }
 
     return assigned;
@@ -419,6 +452,114 @@ void Simulation::applyCommand(const PlayerCommand& command)
     entity->setVelocityX(command.vx);
     entity->setVelocityY(command.vy);
     entity->setJumping(command.jumping);
+
+    events::InputEvent inputEvent;
+    inputEvent.entityId = world_.idForEntity(entity);
+    inputEvent.playerId = command.playerId;
+    inputEvent.command = command.input;
+    inputEvent.frame = command.frame;
+    inputEvent.replicated = false;
+    eventManager_.queue(std::move(inputEvent), events::EventPriority::Low);
+
+    if (mode_ == Mode::Authority)
+    {
+        events::NetworkEventPacket packet;
+        packet.kind = events::NetworkEventPacket::Kind::InputCommand;
+        packet.owner = command.playerId;
+        packet.commandBits = encodeInputBits(command.input);
+        packet.frame = command.frame;
+        pendingNetworkEvents_.push_back(packet);
+    }
+}
+
+bool Simulation::handleInputEvent(const events::InputEvent& evt)
+{
+    Entity* entity = nullptr;
+    if (evt.entityId != World::InvalidId)
+    {
+        entity = world_.getEntity(evt.entityId);
+    }
+    if (!entity && evt.playerId.value != 0)
+    {
+        entity = entityForPlayer(evt.playerId);
+    }
+    if (!entity)
+    {
+        return false;
+    }
+
+    entity->setInputCommand(evt.command);
+
+    bool allowMovement = entity->isMovable();
+    if (const bool* moveableFlag = entity->component<bool>("moveable"))
+    {
+        allowMovement = *moveableFlag;
+    }
+
+    if (!allowMovement)
+    {
+        entity->setVelocityX(0.0f);
+        if (!entity->getisAffectedByGravity())
+        {
+            entity->setVelocityY(0.0f);
+        }
+    }
+    else
+    {
+        float vx = 0.0f;
+        if (evt.command.moveLeft && !evt.command.moveRight)
+        {
+            vx = -kCommandMoveSpeed;
+        }
+        else if (evt.command.moveRight && !evt.command.moveLeft)
+        {
+            vx = kCommandMoveSpeed;
+        }
+        entity->setVelocityX(vx);
+
+        if (!entity->getisAffectedByGravity())
+        {
+            float vy = 0.0f;
+            if (evt.command.moveUp && !evt.command.moveDown)
+            {
+                vy = -kCommandMoveSpeed;
+            }
+            else if (evt.command.moveDown && !evt.command.moveUp)
+            {
+                vy = kCommandMoveSpeed;
+            }
+            entity->setVelocityY(vy);
+        }
+        else if (evt.command.jumpPressed && !entity->isJumping())
+        {
+            entity->setVelocityY(-kCommandJumpImpulse);
+            entity->setJumping(true);
+        }
+    }
+
+    const bool wantsMovement = evt.command.moveLeft || evt.command.moveRight ||
+                               evt.command.moveUp || evt.command.moveDown;
+    int desiredAnim = wantsMovement ? 1 : 0;
+    int currentAnim = 0;
+    if (int* comp = entity->component<int>("anim_state"))
+    {
+        currentAnim = *comp;
+    }
+    if (desiredAnim != currentAnim)
+    {
+        entity->setComponent("anim_state", desiredAnim);
+        switch (desiredAnim)
+        {
+        case 1:
+            applyAnimationConfig(*entity, "anim_move");
+            break;
+        default:
+            applyAnimationConfig(*entity, "anim_idle");
+            break;
+        }
+    }
+
+    return true;
 }
 
 void Simulation::setCheckpointSpawn(float x, float y)
@@ -456,6 +597,10 @@ void Simulation::applySnapshot(const SimulationSnapshot& snapshot, bool includeP
             entity->setVelocityY(playerState.vy);
             entity->setJumping(playerState.jumping);
             entity->setScale(playerState.scale);
+            if (playerState.inputBits != 0)
+            {
+                entity->setInputCommand(decodeInputBits(playerState.inputBits));
+            }
 
             const float speedSquared = (playerState.vx * playerState.vx) + (playerState.vy * playerState.vy);
             const bool shouldMove = speedSquared > 1.0f || playerState.jumping;
@@ -513,6 +658,35 @@ void Simulation::applySnapshot(const SimulationSnapshot& snapshot, bool includeP
         removePlayer(removedId);
     }
 
+    for (const auto& packet : snapshot.events)
+    {
+        if (packet.kind != events::NetworkEventPacket::Kind::InputCommand)
+        {
+            continue;
+        }
+
+        if (packet.owner.value != 0 && packet.owner.value == localPlayerId_.value)
+        {
+            continue;
+        }
+
+        events::InputEvent evt;
+        evt.playerId = packet.owner;
+        evt.command = decodeInputBits(packet.commandBits);
+        evt.frame = packet.frame;
+        evt.replicated = true;
+
+        if (packet.owner.value != 0)
+        {
+            if (Entity* entity = entityForPlayer(packet.owner))
+            {
+                evt.entityId = world_.idForEntity(entity);
+            }
+        }
+
+        eventManager_.queue(std::move(evt), events::EventPriority::Low);
+    }
+
 }
 
 SimulationSnapshot Simulation::snapshot(std::uint64_t frame, bool includePlayers) const
@@ -544,6 +718,7 @@ SimulationSnapshot Simulation::snapshot(std::uint64_t frame, bool includePlayers
                 ps.vy = entity.getVelocityY();
                 ps.jumping = entity.isJumping();
                 ps.scale = entity.getScale();
+                ps.inputBits = encodeInputBits(entity.getInputCommand());
                 snap.players.push_back(ps);
             }
         }
@@ -567,6 +742,8 @@ SimulationSnapshot Simulation::snapshot(std::uint64_t frame, bool includePlayers
 
     snap.disconnectedPlayers = disconnectedPlayers_;
     disconnectedPlayers_.clear();
+    snap.events = pendingNetworkEvents_;
+    pendingNetworkEvents_.clear();
 
     return snap;
 }

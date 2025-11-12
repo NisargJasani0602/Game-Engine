@@ -66,6 +66,7 @@ private:
     std::unordered_map<World::EntityId, PlayerId> entityToPlayer_;
     std::uint32_t nextPlayerId_ = 1;
     mutable std::vector<PlayerId> disconnectedPlayers_;
+    mutable std::vector<events::NetworkEventPacket> pendingNetworkEvents_;
 
     Entity* ensureEntityForPlayer(PlayerId id);
     Mode mode_ = Mode::Authority;
@@ -75,4 +76,5 @@ private:
     bool applyLocalSnapshots_ = false;
 
     void applyCommand(const PlayerCommand& command);
+    bool handleInputEvent(const events::InputEvent& evt);
 };

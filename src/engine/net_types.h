@@ -50,6 +50,7 @@ struct PlayerState
     float vy = 0.0f;
     bool jumping = false;
     float scale = 1.0f;
+    std::uint8_t inputBits = 0;
 };
 
 struct EnvironmentState

@@ -173,7 +173,19 @@ void RenderSystem::render(const std::vector<Entity>& entities, bool paused, cons
             double rotationAngle = 0.0;
             SDL_FlipMode flipMode = SDL_FLIP_NONE;
 
-            if (e.isControllable())
+            bool shouldConsiderInput = e.isControllable();
+            if (!shouldConsiderInput)
+            {
+                if (const std::string* role = e.component<std::string>("role"))
+                {
+                    if (*role == "remote_player" || *role == "server_player")
+                    {
+                        shouldConsiderInput = true;
+                    }
+                }
+            }
+
+            if (shouldConsiderInput)
             {
                 const Entity::InputCommand& input = e.getInputCommand();
                 if (input.moveLeft && !input.moveRight)

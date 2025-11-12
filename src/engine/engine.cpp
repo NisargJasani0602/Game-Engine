@@ -200,6 +200,7 @@ void Engine::run()
 
         input::detect();
         input_handler::handleInput();
+        simulation_.eventManager().process();
 
         const bool isReplaying = replayRecorder.isReplaying();
 

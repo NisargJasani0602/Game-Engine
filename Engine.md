@@ -90,6 +90,7 @@ We introduced a dedicated `events::EventManager` (`src/engine/event_manager.*`) 
 **In-engine usage**  
 - `CollisionSystem` queues `CollisionEvent`s when a controllable body contacts an enemy, platform, or checkpoint; the simulation reacts by clearing jump states, updating checkpoints, or emitting a `DeathEvent`.  
 - `Simulation::registerPlayer` raises `SpawnEvent`s so HUD/UI/gameplay hooks can react to new players without touching the spawning code.  
+- For networking we only replicate input: the authority encodes each applied `InputEvent` into the outgoing snapshot, and replicas reconstruct the same `InputEvent` on their side.  
 - `input_handler` publishes `InputEvent`s whenever a command changes, keeping UI and replay tools in sync without tying them to SDL events.  
 - A dedicated `ReplayEvent` drives the record/playback workflow: key presses enqueue replay control actions, the `ReplayRecorder` subscribes through the manager, and per-frame snapshot ticks arrive as events instead of direct calls, satisfying the “evented recording” requirement.  
 

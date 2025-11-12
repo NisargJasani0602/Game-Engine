@@ -7,6 +7,7 @@
 #include "../client/client_app.h"
 #include "scaling.h"
 #include "net_types.h"
+#include "event_manager.h"
 #include "time/timeline.h"
 #include "../input.h"
 #include "../input_handler.h"

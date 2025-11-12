@@ -42,6 +42,19 @@ enum class ReplayAction : std::uint8_t
     Snapshot = 4,
 };
 
+struct NetworkEventPacket
+{
+    enum class Kind : std::uint8_t
+    {
+        InputCommand = 0,
+    };
+
+    Kind kind = Kind::InputCommand;
+    PlayerId owner{};
+    std::uint8_t commandBits = 0;
+    std::uint64_t frame = 0;
+};
+
 struct EventMetadata
 {
     double timestamp = 0.0;
@@ -107,6 +120,8 @@ struct InputEvent : public Event<InputEvent, EventType::Input>
     World::EntityId entityId = World::InvalidId;
     PlayerId playerId{};
     Entity::InputCommand command;
+    std::uint64_t frame = 0;
+    bool replicated = false;
 };
 
 struct ReplayEvent : public Event<ReplayEvent, EventType::Replay>

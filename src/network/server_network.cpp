@@ -91,6 +91,13 @@ void ServerNetwork::broadcastSnapshot(const SimulationSnapshot& snapshot)
         append(&removed, sizeof(PlayerId));
     }
 
+    std::uint32_t eventCount = static_cast<std::uint32_t>(snapshot.events.size());
+    append(&eventCount, sizeof(eventCount));
+    for (const auto& evt : snapshot.events)
+    {
+        append(&evt, sizeof(events::NetworkEventPacket));
+    }
+
     zmq::message_t message(buffer.size());
     if (!buffer.empty())
     {
