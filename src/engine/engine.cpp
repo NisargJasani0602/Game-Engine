@@ -354,8 +354,6 @@ void Engine::run()
                 }
                 else if (const SDL_FRect* boundsComp = entity.component<SDL_FRect>("bounds"))
                 {
-                    rect.x = boundsComp->x;
-                    rect.y = boundsComp->y;
                     rect.w = boundsComp->w * entity.getScale();
                     rect.h = boundsComp->h * entity.getScale();
                 }
@@ -375,6 +373,11 @@ void Engine::run()
                 worldWidth = std::max(worldWidth, static_cast<int>(std::ceil(entityRight)));
                 worldHeight = std::max(worldHeight, static_cast<int>(std::ceil(entityBottom)));
             }
+
+            const float targetRight = cameraTarget->getX() + static_cast<float>(camera.width);
+            const float targetBottom = cameraTarget->getY() + static_cast<float>(camera.height);
+            worldWidth = std::max(worldWidth, static_cast<int>(std::ceil(targetRight)));
+            worldHeight = std::max(worldHeight, static_cast<int>(std::ceil(targetBottom)));
 
             camera.update(*cameraTarget, worldWidth, worldHeight);
         }
