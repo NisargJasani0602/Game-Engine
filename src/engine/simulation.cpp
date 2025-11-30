@@ -402,15 +402,9 @@ void Simulation::update(double fixedStepSeconds, std::uint64_t frame, bool pause
         }
     }
 
-    if (mode_ == Mode::Authority)
-    {
-        animationSystem_.update(world_.entities(), frame);
-        pathSystem_.update(world_.entities());
-    }
-    else
-    {
-        animationSystem_.update(world_.entities(), frame);
-    }
+    const bool replicaMode = (mode_ == Mode::Replica);
+    animationSystem_.update(world_.entities(), frame);
+    pathSystem_.update(world_.entities(), replicaMode);
 
     const float fixedStep = static_cast<float>(fixedStepSeconds);
 
@@ -419,7 +413,13 @@ void Simulation::update(double fixedStepSeconds, std::uint64_t frame, bool pause
         if (e.isDisabled())
             continue;
 
-        if (mode_ == Mode::Replica && !e.isControllable())
+        bool forceClientSim = false;
+        if (const bool* localFlag = e.component<bool>("client_simulated"))
+        {
+            forceClientSim = *localFlag;
+        }
+
+        if (mode_ == Mode::Replica && !e.isControllable() && !forceClientSim)
         {
             continue;
         }

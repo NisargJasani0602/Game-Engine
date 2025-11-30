@@ -96,8 +96,28 @@ void CollisionSystem::resolve(Entity& e, World& world, std::vector<Entity>& enti
         e.setVelocityX(collidedX ? 0 : targetVx);
         e.setVelocityY(collidedY ? 0 : targetVy);
     } else {
-        e.setVelocityX(collidedX ? prevVx : targetVx);
-        e.setVelocityY(collidedY ? prevVy : targetVy);
+        if (e.hasComponent("arkanoid_ball"))
+        {
+            float vx = e.getVelocityX();
+            float vy = e.getVelocityY();
+
+            if (!collidedX)
+            {
+                vx = targetVx;
+            }
+            if (!collidedY)
+            {
+                vy = targetVy;
+            }
+
+            e.setVelocityX(vx);
+            e.setVelocityY(vy);
+        }
+        else
+        {
+            e.setVelocityX(collidedX ? prevVx : targetVx);
+            e.setVelocityY(collidedY ? prevVy : targetVy);
+        }
     }
 }
 
@@ -115,6 +135,7 @@ inline bool wouldCollideWithAny(const CollisionSystem& system,
 
     const SDL_FRect pr = makeRect(next);
     const bool movingCollidable = moving->isCollidable();
+    const bool isArkanoidBall = moving->hasComponent("arkanoid_ball");
     bool collided = false;
     float maxPenX = 0.0f;
     float maxPenY = 0.0f;
@@ -162,12 +183,43 @@ inline bool wouldCollideWithAny(const CollisionSystem& system,
             continue;
         }
 
-        
+
         const SDL_FRect orc = makeRect(other);
 
         if (eventManager)
         {
             other.getUpdateFunction()(other);
+        }
+
+        if (isArkanoidBall)
+        {
+            if (other.hasComponent("arkanoid_brick"))
+            {
+                other.isCollidable(false);
+                other.setDisabled(true);
+            }
+
+            const float defaultSpeed = 220.0f;
+
+            if (dirX != 0.0f)
+            {
+                float vx = moving->getVelocityX();
+                if (vx == 0.0f)
+                {
+                    vx = (dirX > 0.0f) ? defaultSpeed : -defaultSpeed;
+                }
+                moving->setVelocityX(-vx);
+            }
+
+            if (dirY != 0.0f)
+            {
+                float vy = moving->getVelocityY();
+                if (vy == 0.0f)
+                {
+                    vy = (dirY > 0.0f) ? defaultSpeed : -defaultSpeed;
+                }
+                moving->setVelocityY(-vy);
+            }
         }
 
         collided = true;

@@ -61,7 +61,6 @@ void RenderSystem::render(const std::vector<Entity>& entities, bool paused, cons
 
     SDL_SetRenderDrawColor(renderer_, kBackgroundColor.r, kBackgroundColor.g, kBackgroundColor.b, kBackgroundColor.a);
     SDL_RenderClear(renderer_);
-    loadBackgroundTextures();
     const double deltaSeconds = advanceRenderTimer();
     const double parallaxDeltaSeconds = paused ? 0.0 : deltaSeconds;
 
@@ -96,39 +95,57 @@ void RenderSystem::render(const std::vector<Entity>& entities, bool paused, cons
     const float viewWidth = static_cast<float>(logicalW);
     const float viewHeight = static_cast<float>(logicalH);
 
-    float playerVelocityX = 0.0f;
+    bool disableParallax = false;
     for (const auto& entity : entities)
     {
-        if (entity.isControllable())
+        if (const bool* flag = entity.component<bool>("disable_parallax_background"))
         {
-            playerVelocityX = entity.getVelocityX();
-            break;
-        }
-    }
-
-    if (backgroundLayer1)
-    {
-        float texW = 0.0f;
-        float texH = 0.0f;
-        if (SDL_GetTextureSize(backgroundLayer1, &texW, &texH) && texW > 0.0f && texH > 0.0f)
-        {
-            const float aspect = texW / texH;
-            const float baseHeight = viewHeight;
-            const float baseWidth = baseHeight * aspect;
-            for (float x = 0.0f; x < viewWidth + baseWidth; x += baseWidth)
+            if (*flag)
             {
-                SDL_FRect dst{x, kBackgroundBaseY, baseWidth, baseHeight};
-                SDL_RenderTexture(renderer_, backgroundLayer1, nullptr, &dst);
+                disableParallax = true;
+                break;
             }
         }
     }
 
-    drawParalaxBackground(backgroundLayer4, playerVelocityX, backgroundScroll4, bg4Scroll, parallaxDeltaSeconds,
-                          viewWidth, viewHeight);
-    drawParalaxBackground(backgroundLayer3, playerVelocityX, backgroundScroll3, bg3Scroll, parallaxDeltaSeconds,
-                          viewWidth, viewHeight);
-    drawParalaxBackground(backgroundLayer2, playerVelocityX, backgroundScroll2, bg2Scroll, parallaxDeltaSeconds,
-                          viewWidth, viewHeight);
+    if (!disableParallax)
+    {
+        loadBackgroundTextures();
+
+        float playerVelocityX = 0.0f;
+        for (const auto& entity : entities)
+        {
+            if (entity.isControllable())
+            {
+                playerVelocityX = entity.getVelocityX();
+                break;
+            }
+        }
+
+        if (backgroundLayer1)
+        {
+            float texW = 0.0f;
+            float texH = 0.0f;
+            if (SDL_GetTextureSize(backgroundLayer1, &texW, &texH) && texW > 0.0f && texH > 0.0f)
+            {
+                const float aspect = texW / texH;
+                const float baseHeight = viewHeight;
+                const float baseWidth = baseHeight * aspect;
+                for (float x = 0.0f; x < viewWidth + baseWidth; x += baseWidth)
+                {
+                    SDL_FRect dst{x, kBackgroundBaseY, baseWidth, baseHeight};
+                    SDL_RenderTexture(renderer_, backgroundLayer1, nullptr, &dst);
+                }
+            }
+        }
+
+        drawParalaxBackground(backgroundLayer4, playerVelocityX, backgroundScroll4, bg4Scroll, parallaxDeltaSeconds,
+                              viewWidth, viewHeight);
+        drawParalaxBackground(backgroundLayer3, playerVelocityX, backgroundScroll3, bg3Scroll, parallaxDeltaSeconds,
+                              viewWidth, viewHeight);
+        drawParalaxBackground(backgroundLayer2, playerVelocityX, backgroundScroll2, bg2Scroll, parallaxDeltaSeconds,
+                              viewWidth, viewHeight);
+    }
 
     for (const auto& e : entities)
     {

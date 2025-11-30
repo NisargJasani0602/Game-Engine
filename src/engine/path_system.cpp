@@ -1,10 +1,21 @@
 #include "path_system.h"
 
-void PathSystem::update(std::vector<Entity>& entities) const
+void PathSystem::update(std::vector<Entity>& entities, bool replicaMode) const
 {
     for (auto& e : entities)
     {
         if (e.isDisabled())
+        {
+            continue;
+        }
+
+        bool allowReplicaUpdate = false;
+        if (const bool* localFlag = e.component<bool>("client_simulated"))
+        {
+            allowReplicaUpdate = *localFlag;
+        }
+
+        if (replicaMode && !allowReplicaUpdate)
         {
             continue;
         }
@@ -41,4 +52,3 @@ void PathSystem::update(std::vector<Entity>& entities) const
         }
     }
 }
-

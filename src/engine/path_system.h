@@ -7,6 +7,5 @@
 class PathSystem
 {
 public:
-    void update(std::vector<Entity>& entities) const;
+    void update(std::vector<Entity>& entities, bool replicaMode) const;
 };
-

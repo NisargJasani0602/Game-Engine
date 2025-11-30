@@ -341,7 +341,30 @@ void Engine::run()
             }
         }
 
-        if (cameraTarget)
+        bool lockCamera = false;
+        SDL_FPoint lockedPosition{0.0f, 0.0f};
+        for (const auto& entity : entities)
+        {
+            if (const bool* lock = entity.component<bool>("lock_camera"))
+            {
+                if (*lock)
+                {
+                    lockCamera = true;
+                    if (const SDL_FPoint* pos = entity.component<SDL_FPoint>("lock_camera_position"))
+                    {
+                        lockedPosition = *pos;
+                    }
+                    break;
+                }
+            }
+        }
+
+        if (lockCamera)
+        {
+            camera.positionX = static_cast<int>(std::lround(lockedPosition.x));
+            camera.positionY = static_cast<int>(std::lround(lockedPosition.y));
+        }
+        else if (cameraTarget)
         {
             auto entityWorldRect = [](const Entity& entity) {
                 SDL_FRect rect{entity.getX(), entity.getY(),

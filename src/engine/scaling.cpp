@@ -17,7 +17,6 @@ void Controller::apply(SDL_Renderer* renderer, const std::vector<Entity>& entiti
     if (!renderer) return;
     if (mode == ScalingMode::ProportionalLogical) {
         SDL_SetRenderLogicalPresentation(renderer, logical_w, logical_h, SDL_LOGICAL_PRESENTATION_LETTERBOX);
-        SDL_SetDefaultTextureScaleMode(renderer, SDL_SCALEMODE_LINEAR);
         for (auto &e : entities) {
             if (SDL_Texture *tex = e.getTexture()) {
                 SDL_SetTextureScaleMode(tex, SDL_SCALEMODE_LINEAR);
@@ -25,7 +24,6 @@ void Controller::apply(SDL_Renderer* renderer, const std::vector<Entity>& entiti
         }
     } else {
         SDL_SetRenderLogicalPresentation(renderer, 0, 0, SDL_LOGICAL_PRESENTATION_DISABLED);
-        SDL_SetDefaultTextureScaleMode(renderer, SDL_SCALEMODE_NEAREST);
         for (auto &e : entities) {
             if (SDL_Texture *tex = e.getTexture()) {
                 SDL_SetTextureScaleMode(tex, SDL_SCALEMODE_NEAREST);

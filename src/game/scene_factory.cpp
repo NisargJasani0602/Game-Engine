@@ -1,394 +1,249 @@
 #include "scene_factory.h"
+#include <SDL3/SDL.h>
 #include <SDL3_image/SDL_image.h>
-#include <cstdint>
-#include <string>
-#include "../engine/animation_config.h"
 
 namespace scene
 {
-namespace
-{
-constexpr int kGameWindowWidth = 1200;
-constexpr int kGameWindowHeight = 800;
-constexpr float kPlatformHeightFallback = 120.0f;
-constexpr float kMovingPlatformWidthFallback = 512.0f;
-constexpr float kMovingPlatformHeightFallback = 64.0f;
-constexpr float kDroneWidthFallback = 96.0f;
-constexpr float kDroneHeightFallback = 96.0f;
-constexpr float kPlayerWidthFallback = 80.0f;
-constexpr float kPlayerHeightFallback = 180.0f;
 
-struct Dimensions
-{
-    float width;
-    float height;
-};
+// =========================================================
+// Arkanoid Game Constants
+// =========================================================
+static constexpr float kGameWidth  = 1200.0f;
+static constexpr float kGameHeight = 800.0f;
+static constexpr float kWallThickness = 20.0f;
 
-struct SceneAssets
-{
-    SDL_Texture* platform = nullptr;
-    SDL_Texture* movingPlatform = nullptr;
-    SDL_Texture* movingPlatform1 = nullptr;
-    SDL_Texture* movingPlatform2 = nullptr;
-    SDL_Texture* drone = nullptr;
-    SDL_Texture* player = nullptr;
-    SDL_Texture* playerIdle = nullptr;
-    SDL_Texture* playerAttack = nullptr;
-    SDL_Texture* coin = nullptr;
-};
+static constexpr float kPaddleWidth  = 120.0f;
+static constexpr float kPaddleHeight = 20.0f;
+static constexpr float kPaddleOffsetFromBottom = 60.0f;
 
-static SDL_Texture* loadTexture(SDL_Renderer* renderer, const char* path)
+static constexpr float kBallSize = 24.0f;
+
+static constexpr int   kBricksRows = 6;
+static constexpr int   kBricksCols = 12;
+static constexpr float kBrickWidth  = 70.0f;
+static constexpr float kBrickHeight = 24.0f;
+static constexpr float kBrickSpacingX = 6.0f;
+static constexpr float kBrickSpacingY = 6.0f;
+
+static constexpr float kBallSpeed = 250.0f;
+
+
+// =========================================================
+// Helper: create simple colored rectangle texture
+// =========================================================
+SDL_Texture* makeColoredTexture(SDL_Renderer* renderer, SDL_Color color, float w, float h)
 {
-    SDL_Texture* tex = IMG_LoadTexture(renderer, path);
-    if (!tex)
-    {
-        SDL_Log("Failed to load %s: %s", path, SDL_GetError());
-    }
+    SDL_Surface* surf = SDL_CreateSurface(static_cast<int>(w), static_cast<int>(h), SDL_PIXELFORMAT_RGBA8888);
+    if (!surf) return nullptr;
+
+    const Uint32 mapped = SDL_MapSurfaceRGBA(surf, color.r, color.g, color.b, color.a);
+    SDL_FillSurfaceRect(surf, nullptr, mapped);
+    SDL_Texture* tex = SDL_CreateTextureFromSurface(renderer, surf);
+    SDL_DestroySurface(surf);
     return tex;
 }
 
-Dimensions textureDimensions(SDL_Texture* texture, float fallbackWidth, float fallbackHeight)
+
+// =========================================================
+// ADD WALLS (Top, Bottom, Left, Right)
+// =========================================================
+void addBoundaries(Simulation& simulation, SDL_Renderer* renderer)
 {
-    if (!texture)
-    {
-        return {fallbackWidth, fallbackHeight};
-    }
+    SDL_Color wallColor{180, 180, 180, 255};
+    SDL_Texture* wallTex = makeColoredTexture(renderer, wallColor, kWallThickness, kGameHeight);
 
-    float w = 0.0f;
-    float h = 0.0f;
-    if (SDL_GetTextureSize(texture, &w, &h))
-    {
-        return { static_cast<float>(w), static_cast<float>(h) };
-    }
-    return {fallbackWidth, fallbackHeight};
-}
-static Dimensions imageDimensionsFromFile(const char* path, float fallbackWidth, float fallbackHeight)
-{
-    SDL_Surface* surface = IMG_Load(path);
-    if (!surface)
-    {
-        return {fallbackWidth, fallbackHeight};
-    }
-    float w = static_cast<float>(surface->w);
-    float h = static_cast<float>(surface->h);
-    SDL_DestroySurface(surface);
-    return {w, h};
-}
-
-void populateEnvironmentEntities(Simulation& simulation, const SceneAssets& assets, bool withBehavior)
-{
-    auto platformDims = assets.platform
-                        ? textureDimensions(assets.platform,
-                                            static_cast<float>(kGameWindowWidth * 2.0f),
-                                            kPlatformHeightFallback)
-                        : imageDimensionsFromFile("media/wilderkin_platform_basicground_idle.png",
-                                                  static_cast<float>(kGameWindowWidth * 2.0f),
-                                                  kPlatformHeightFallback);
-    Entity platform("Platform", -20.0f,
-                    static_cast<float>(kGameWindowHeight) - 0.20f * platformDims.height,
-                    platformDims.width, platformDims.height, assets.platform,
-                    1, 1, 0, false, false, true, [](Entity&){});
-    simulation.addEntity(platform);
-
-    Entity platformRight("PlatformRight",
-                         platform.getX() + platformDims.width + 240.0f,
-                         platform.getY(),
-                         platformDims.width, platformDims.height,
-                         assets.platform,
-                         1, 1, 0, false, false, true, [](Entity&){});
-    simulation.addEntity(platformRight);
-
-    auto droneDimsTexture = assets.drone
-                            ? textureDimensions(assets.drone,
-                                               kDroneWidthFallback * 8.0f,
-                                               kDroneHeightFallback * 8.0f)
-                            : imageDimensionsFromFile("media/cyberpunk_enemy_drone_move.png",
-                                                      kDroneWidthFallback * 8.0f,
-                                                      kDroneHeightFallback * 8.0f);
-    float droneFrameWidth = droneDimsTexture.width / 8.0f;
-    float droneFrameHeight = droneDimsTexture.height / 8.0f;
-    Entity drone("Drone", 30.0f, 450.0f, droneFrameWidth, droneFrameHeight,
-                 0, 0, 0, 0, true, false, true, false, true, assets.drone,
-                 8, 8, 10, 0.3f, false, [](Entity&){});
-    if (withBehavior)
-    {
-        drone.setPathVectors({
-            {40.0f, 0.0f, 1000},
-            {-40.0f, 0.0f, 1000},
-        });
-    }
-    simulation.addEntity(drone);
-
-    auto movingDims = assets.movingPlatform
-                       ? textureDimensions(assets.movingPlatform,
-                                          kMovingPlatformWidthFallback,
-                                          kMovingPlatformHeightFallback)
-                       : imageDimensionsFromFile("media/wilderkin_platform_basicground_idle.png",
-                                                 kMovingPlatformWidthFallback,
-                                                 kMovingPlatformHeightFallback);
-    Entity movingPlatform("movingPlatform", 10.0f, 250.0f, movingDims.width, movingDims.height,
-                          0, 0, 0, 0, true, false, false, true, true, assets.movingPlatform,
-                          1, 0, 0, 0.075f, false, [](Entity&){});
-    if (withBehavior)
-    {
-        movingPlatform.setPathVectors({
-            {25.0f, 0.0f, 2000},
-            {-25.0f, 0.0f, 2000},
-        });
-    }
-    simulation.addEntity(movingPlatform);
-
-    Entity movingPlatformVertical("movingPlatformVertical", 250.0f, 600.0f, movingDims.width, movingDims.height * 0.5f,
-                                  0, 0, 0, 0, true, false, false, true, true, assets.movingPlatform,
-                                  1, 0, 0, 0.075f, false, [](Entity&){});
-    if (withBehavior)
-    {
-        movingPlatformVertical.setPathVectors({
-            {0.0f, -25.0f, 2000},
-            {0.0f, 25.0f, 2000},
-        });
-    }
-    simulation.addEntity(movingPlatformVertical);
-
-    auto movingDims1 = assets.movingPlatform1
-                        ? textureDimensions(assets.movingPlatform1,
-                                           kMovingPlatformWidthFallback,
-                                           kMovingPlatformHeightFallback)
-                        : imageDimensionsFromFile("media/wilderkin_platform_basicground_idle.png",
-                                                  kMovingPlatformWidthFallback,
-                                                  kMovingPlatformHeightFallback);
-    Entity movingPlatform1("movingPlatform1", static_cast<float>(kGameWindowWidth)/3.0, 375.0f,
-                           movingDims1.width, movingDims1.height,
-                           0, 0, 0, 0, true, false, false, true, true, assets.movingPlatform1,
-                           1, 0, 0, 0.075f, false, [](Entity&){});
-    if (withBehavior)
-    {
-        movingPlatform1.setPathVectors({
-            {25.0f, 0.0f, 1000},
-            {-25.0f, 0.0f, 1000},
-        });
-    }
-    simulation.addEntity(movingPlatform1);
-
-    auto movingDims2 = assets.movingPlatform2
-                        ? textureDimensions(assets.movingPlatform2,
-                                           kMovingPlatformWidthFallback,
-                                           kMovingPlatformHeightFallback)
-                        : imageDimensionsFromFile("media/wilderkin_platform_basicground_idle.png",
-                                                  kMovingPlatformWidthFallback,
-                                                  kMovingPlatformHeightFallback);
-    Entity movingPlatform2("movingPlatform2", static_cast<float>(kGameWindowWidth - 10), 550.0f,
-                           movingDims2.width, movingDims2.height,
-                           0, 0, 0, 0, true, false, false, true, true, assets.movingPlatform2,
-                           1, 0, 0, 0.075f, false, [](Entity&){});
-    if (withBehavior)
-    {
-        movingPlatform2.setPathVectors({
-            {-25.0f, 0.0f, 2000},
-            {25.0f, 0.0f, 2000},
-        });
-    }
-    simulation.addEntity(movingPlatform2);
-
-    auto coinImageDims = imageDimensionsFromFile("media/coin.png", 32.0f, 32.0f);
-    auto coinTexDims = assets.coin ? textureDimensions(assets.coin, coinImageDims.width, coinImageDims.height)
-                                   : coinImageDims;
-    const float coinFrameCols = 10.0f;
-    const float coinFrameW = coinTexDims.width / coinFrameCols;
-    const float coinFrameH = coinTexDims.height;
-
-    auto makeCoin = [&](float x, float y) {
-        Entity coin(
-            "Coin", x, y,
-            coinFrameW, coinFrameH,
-            0.0f, 0.0f, 0.0f, 0.0f,
-            true, false,
-            false, false, true,
-            assets.coin,
-            10, 1, 10,
-            0.2f, true,
-            [](Entity& self){ self.isCollidable(false); self.setDisabled(true); }
+    auto addWall = [&](const char* name, float x, float y, float w, float h) {
+        Entity wall(
+            name,
+            x, y,
+            w, h,
+            wallTex,
+            1, 1, 0,
+            /*gravity*/ false,
+            false,
+            /*platform*/ true,
+            [](Entity&){}
         );
-        coin.setComponent("collectible", true);
-        coin.setComponent("value", static_cast<std::uint32_t>(1));
-        return coin;
+        wall.isCollidable(true);
+        wall.setComponent("disable_parallax_background", true);
+        simulation.addEntity(wall);
     };
 
-    simulation.addEntity(makeCoin(200.0f, 600.0f));
-    simulation.addEntity(makeCoin(550.0f, 600.0f));
-    simulation.addEntity(makeCoin(900.0f, 600.0f));
+    // Top
+    addWall("TopWall", 0.0f, 0.0f, kGameWidth, kWallThickness);
+
+    // Bottom
+    addWall("BottomWall", 0.0f, kGameHeight - kWallThickness, kGameWidth, kWallThickness);
+
+    // Left
+    addWall("LeftWall", 0.0f, 0.0f, kWallThickness, kGameHeight);
+
+    // Right
+    addWall("RightWall", kGameWidth - kWallThickness, 0.0f, kWallThickness, kGameHeight);
 }
 
-Entity* createPlayerEntity(Simulation& simulation, const SceneAssets& assets)
+
+// =========================================================
+// ADD PADDLE
+// =========================================================
+Entity* addPaddle(Simulation& simulation, SDL_Renderer* renderer)
 {
-    auto playerDimsTexture = assets.player
-                              ? textureDimensions(assets.player,
-                                                 kPlayerWidthFallback * 4.0f,
-                                                 kPlayerHeightFallback)
-                              : imageDimensionsFromFile("media/darkworld_character_cainhurst_right.png",
-                                                        kPlayerWidthFallback * 4.0f,
-                                                        kPlayerHeightFallback);
-    float playerFrameWidth = playerDimsTexture.width / 4.0f;
-    float playerFrameHeight = playerDimsTexture.height;
-    Entity player("Player",
-                  static_cast<float>(2 * kGameWindowWidth / 3),
-                  - static_cast<float>(kGameWindowHeight / 3),
-                  playerFrameWidth, playerFrameHeight,
-                  0, 0, 0, 0, true, true, false, false, true, assets.player,
-                  4, 1, 20, 1.5f, true, [](Entity&){});
-    player.setComponent("role", std::string("player"));
-    player.setComponent("moveable", true);
+    SDL_Color paddleColor{230, 60, 60, 255};
+    SDL_Texture* paddleTex = makeColoredTexture(renderer, paddleColor, kPaddleWidth, kPaddleHeight);
 
-    // store textures as integer pointers (component::Value supports std::uint64_t)
-    player.setComponent("anim_idle_texture_ptr",
-        static_cast<std::uint64_t>(reinterpret_cast<std::uintptr_t>(assets.playerIdle)));
-    player.setComponent("anim_move_texture_ptr",
-        static_cast<std::uint64_t>(reinterpret_cast<std::uintptr_t>(assets.player)));
-    player.setComponent("anim_attack_texture_ptr",
-        static_cast<std::uint64_t>(reinterpret_cast<std::uintptr_t>(assets.playerAttack)));
+    float paddleX = (kGameWidth - kPaddleWidth) * 0.5f;
+    float paddleY = kGameHeight - kPaddleOffsetFromBottom;
 
-    // --- per-state grids and animation delay (int delay your engine already uses) ---
-    player.setComponent("anim_idle_cols",  1);
-    player.setComponent("anim_idle_rows",  1);
-    player.setComponent("anim_idle_delay", 8);  // slower
+    Entity paddle(
+        "ArkanoidPaddle",
+        paddleX, paddleY,
+        kPaddleWidth, kPaddleHeight,
+        /*velocityX*/ 0.0f,
+        /*velocityY*/ 0.0f,
+        /*accelX*/    0.0f,
+        /*accelY*/    0.0f,
+        /*isMovable*/ true,
+        /*isControllable*/ true,
+        /*isEnemy*/ false,
+        /*isPlatform*/ false,
+        /*isCollidable*/ true,
+        paddleTex,
+        1, 1, 0,
+        1.0f,
+        false,
+        [](Entity&){}
+    );
 
-    player.setComponent("anim_move_cols",  4);
-    player.setComponent("anim_move_rows",  1);
-    player.setComponent("anim_move_delay", 12);  // faster
+    paddle.isCollidable(true);
+    paddle.setComponent("disable_parallax_background", true);
+    paddle.setComponent("camera_lock", true); // FIXED CAMERA
+    paddle.setComponent("moveable", true);
+    paddle.setComponent("score", 0);
 
-    player.setComponent("anim_attack_cols", 4);
-    player.setComponent("anim_attack_rows", 1);
-    player.setComponent("anim_attack_delay", 5);
-
-    // start in Idle
-    player.setComponent("anim_state", 0); // 0=Idle, 1=Move, 2=Attack
-    applyAnimationConfig(player, "anim_idle");
-    return simulation.addEntity(player);
+    return simulation.addEntity(paddle);
 }
 
+
+// =========================================================
+// ADD BALL
+// =========================================================
+void addBall(Simulation& simulation, SDL_Renderer* renderer)
+{
+    SDL_Color ballColor{255, 255, 255, 255};
+    SDL_Texture* ballTex = makeColoredTexture(renderer, ballColor, kBallSize, kBallSize);
+
+    float bx = (kGameWidth - kBallSize) * 0.5f;
+    float by = kGameHeight - kPaddleOffsetFromBottom - 100.0f; // spawn safely above paddle, below bricks
+
+    Entity ball(
+        "ArkanoidBall",
+        bx, by,
+        kBallSize, kBallSize,
+        /*vx*/  kBallSpeed,
+        /*vy*/ -kBallSpeed,
+        /*ax*/  0.0f,
+        /*ay*/  0.0f,
+        /*movable*/ true,
+        /*controllable*/ false,
+        /*enemy*/ false,
+        /*platform*/ false,
+        /*collidable*/ true,
+        ballTex,
+        1, 1, 0,
+        1.0f,
+        false,
+        [](Entity&){}
+    );
+
+    ball.isCollidable(true);
+    ball.setComponent("arkanoid_ball", true);
+    ball.setComponent("disable_parallax_background", true);
+    ball.setComponent("client_simulated", true); // ensure updates run in replica mode
+
+    // NO PATH VECTORS — REAL PHYSICS
+    simulation.addEntity(ball);
 }
 
+
+// =========================================================
+// ADD BRICKS
+// =========================================================
+void addBricks(Simulation& simulation, SDL_Renderer* renderer)
+{
+    float totalWidth = kBricksCols * kBrickWidth +
+                       (kBricksCols - 1) * kBrickSpacingX;
+
+    float startX = (kGameWidth - totalWidth) * 0.5f;
+    float startY = 120.0f;
+
+    for (int row = 0; row < kBricksRows; ++row)
+    {
+        for (int col = 0; col < kBricksCols; ++col)
+        {
+            SDL_Color c{
+                Uint8(180 + row * 10),
+                Uint8(80 + col * 5),
+                Uint8(180 - row * 10),
+                255
+            };
+
+            SDL_Texture* brickTex =
+                makeColoredTexture(renderer, c, kBrickWidth, kBrickHeight);
+
+            float x = startX + col * (kBrickWidth + kBrickSpacingX);
+            float y = startY + row * (kBrickHeight + kBrickSpacingY);
+
+            Entity brick(
+                "Brick",
+                x, y,
+                kBrickWidth, kBrickHeight,
+                brickTex,
+                1, 1, 0,
+                false,
+                false,
+                /*platform*/ false,
+                [](Entity&){}
+            );
+
+            brick.isCollidable(true);
+            brick.setComponent("arkanoid_brick", true);
+            brick.setComponent("disable_parallax_background", true);
+
+            simulation.addEntity(brick);
+        }
+    }
+}
+
+
+// =========================================================
+// POPULATE CLIENT SCENE
+// =========================================================
 Entity* populateClientScene(Simulation& simulation, SDL_Renderer* renderer)
 {
-    SceneAssets assets;
-    assets.platform = loadTexture(renderer, "media/wilderkin_platform_basicground_idle.png");
-    assets.drone = loadTexture(renderer, "media/cyberpunk_enemy_drone_move.png");
-    assets.movingPlatform = loadTexture(renderer, "media/wilderkin_platform_basicground_idle.png");
-    assets.movingPlatform1 = loadTexture(renderer, "media/wilderkin_platform_basicground_idle.png");
-    assets.movingPlatform2 = loadTexture(renderer, "media/wilderkin_platform_basicground_idle.png");
-    assets.coin = loadTexture(renderer, "media/coin.png");
-    assets.player = loadTexture(renderer, "media/darkworld_character_cainhurst_right.png");
-    assets.playerIdle = loadTexture(renderer, "media/cainhurst_idle.png");
-    assets.playerAttack = loadTexture(renderer, "media/cainhurst_action.png");
-
-    populateEnvironmentEntities(simulation, assets, false);
-    return createPlayerEntity(simulation, assets);
+    addBoundaries(simulation, renderer);
+    addBricks(simulation, renderer);
+    addBall(simulation, renderer);
+    return addPaddle(simulation, renderer);
 }
 
+
+// =========================================================
+// SERVER-SIDE (not used for single-player Arkanoid)
+// =========================================================
 void populateServerEnvironment(Simulation& simulation)
 {
-    SceneAssets serverAssets;
-    populateEnvironmentEntities(simulation, serverAssets, true);
 }
 
 Entity* spawnServerPlayer(Simulation& simulation, PlayerId preferred)
 {
-    Dimensions dims = imageDimensionsFromFile("media/darkworld_character_cainhurst_right.png",
-                                              kPlayerWidthFallback * 4.0f,
-                                              kPlayerHeightFallback);
-    const float frameW = dims.width / 4.0f;
-    const float frameH = dims.height;
-    std::string name = "Player_" + std::to_string(preferred.value == 0 ? 0 : preferred.value);
-
-    Entity player(name,
-                  static_cast<float>(2 * kGameWindowWidth / 3),
-                  static_cast<float>(kGameWindowHeight / 3),
-                  frameW, frameH,
-                  0, 0, 0, 0,  true,  true,
-                   false,  false,  true,
-                   nullptr,
-                   4,  1,  20,
-                   1.5f,  true,
-                  [](Entity&){});
-    player.setComponent("role", std::string("server_player"));
-    player.setComponent("moveable", true);
-
-    Entity* added = simulation.addEntity(player);
-    if (added)
-    {
-        added->setScale(1.5f);
-        simulation.registerPlayer(added, preferred);
-    }
-    return added;
+    return nullptr;
 }
 
-Entity* spawnClientRemotePlayer(Simulation& simulation, SDL_Renderer* renderer, PlayerId id)
+Entity* spawnClientRemotePlayer(Simulation& simulation,
+                                SDL_Renderer* renderer,
+                                PlayerId id)
 {
-    static SDL_Texture* remoteMoveTexture = nullptr;
-    static SDL_Texture* remoteIdleTexture = nullptr;
-    static SDL_Texture* remoteAttackTexture = nullptr;
-    if (renderer)
-    {
-        if (!remoteMoveTexture)
-        {
-            remoteMoveTexture = loadTexture(renderer, "media/darkworld_character_cainhurst_right.png");
-        }
-        if (!remoteIdleTexture)
-        {
-            remoteIdleTexture = loadTexture(renderer, "media/cainhurst_idle.png");
-        }
-        if (!remoteAttackTexture)
-        {
-            remoteAttackTexture = loadTexture(renderer, "media/cainhurst_action.png");
-        }
-    }
-
-    SDL_Texture* moveTexture = remoteMoveTexture;
-    auto playerDimsTexture = textureDimensions(moveTexture,
-                                               kPlayerWidthFallback * 4.0f,
-                                               kPlayerHeightFallback);
-    float playerFrameWidth = playerDimsTexture.width / 4.0f;
-    float playerFrameHeight = playerDimsTexture.height;
-    std::string name = "RemotePlayer_" + std::to_string(id.value);
-    Entity remote(name,
-                  0.0f,
-                  0.0f,
-                  playerFrameWidth,
-                  playerFrameHeight,
-                  0, 0, 0, 0, true, false, false, false, true, moveTexture,
-                  4, 1, 20, 1.5f, false, [](Entity&){});
-    remote.setComponent("role", std::string("remote_player"));
-    remote.setComponent("anim_idle_texture_ptr",
-        static_cast<std::uint64_t>(reinterpret_cast<std::uintptr_t>(remoteIdleTexture)));
-    remote.setComponent("anim_move_texture_ptr",
-        static_cast<std::uint64_t>(reinterpret_cast<std::uintptr_t>(remoteMoveTexture)));
-    remote.setComponent("anim_attack_texture_ptr",
-        static_cast<std::uint64_t>(reinterpret_cast<std::uintptr_t>(remoteAttackTexture)));
-
-    remote.setComponent("anim_idle_cols",  1);
-    remote.setComponent("anim_idle_rows",  1);
-    remote.setComponent("anim_idle_delay", 8);
-
-    remote.setComponent("anim_move_cols",  4);
-    remote.setComponent("anim_move_rows",  1);
-    remote.setComponent("anim_move_delay", 12);
-
-    remote.setComponent("anim_attack_cols", 4);
-    remote.setComponent("anim_attack_rows", 1);
-    remote.setComponent("anim_attack_delay", 5);
-
-    remote.setComponent("anim_state", 0);
-
-    Entity* entity = simulation.addEntity(remote);
-    if (entity)
-    {
-        entity->setControllable(false);
-        entity->setMovable(true);
-        entity->setisAffectedByGravity(false);
-        entity->isCollidable(false);
-        applyAnimationConfig(*entity, "anim_idle");
-    }
-    return entity;
+    return nullptr;
 }
 
 }
