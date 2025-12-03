@@ -195,16 +195,7 @@ PlayerId Simulation::registerPlayer(Entity* entity, PlayerId preferred)
 
     if (Entity* resolved = world_.getEntity(entityId))
     {
-        events::SpawnEvent spawn;
-        spawn.entityId = entityId;
-        spawn.owner = assigned;
-        spawn.x = resolved->getX();
-        spawn.y = resolved->getY();
-        const auto priority = (mode_ == Mode::Authority)
-                                  ? events::EventPriority::High
-                                  : events::EventPriority::Low;
-        eventManager_.queue(std::move(spawn), priority);
-
+        queueSpawnEvent(*resolved);
     }
 
     return assigned;
@@ -368,6 +359,25 @@ bool Simulation::applyLocalSnapshots() const
     return applyLocalSnapshots_;
 }
 
+void Simulation::queueSpawnEvent(const Entity& entity)
+{
+    const World::EntityId entityId = world_.idForEntity(&entity);
+    if (entityId == World::InvalidId)
+    {
+        return;
+    }
+
+    events::SpawnEvent spawn;
+    spawn.entityId = entityId;
+    spawn.owner = playerForEntity(entityId);
+    spawn.x = entity.getX();
+    spawn.y = entity.getY();
+    const auto priority = (mode_ == Mode::Authority)
+                              ? events::EventPriority::High
+                              : events::EventPriority::Low;
+    eventManager_.queue(std::move(spawn), priority);
+}
+
 void Simulation::update(double fixedStepSeconds, std::uint64_t frame, bool paused)
 {
     if (mode_ == Mode::Authority)
@@ -399,6 +409,7 @@ void Simulation::update(double fixedStepSeconds, std::uint64_t frame, bool pause
             e.setVelocityX(0);
             e.setVelocityY(0);
             e.setReset(false);
+            queueSpawnEvent(e);
         }
     }
 
@@ -645,6 +656,17 @@ void Simulation::applySnapshot(const SimulationSnapshot& snapshot, bool includeP
         {
             entity->setDisabled(true);
             entity->isCollidable(false);
+        }
+        else
+        {
+            if (entity->isDisabled())
+            {
+                entity->setDisabled(false);
+                if (entity->component<bool>("collectible"))
+                {
+                    entity->isCollidable(true);
+                }
+            }
         }
         entity->setScale(envState.scale);
     }
