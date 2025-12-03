@@ -34,6 +34,7 @@ struct SceneAssets
     SDL_Texture* player = nullptr;
     SDL_Texture* playerIdle = nullptr;
     SDL_Texture* playerAttack = nullptr;
+    SDL_Texture* playerDodge = nullptr;
     SDL_Texture* coin = nullptr;
 };
 
@@ -246,6 +247,11 @@ Entity* createPlayerEntity(Simulation& simulation, const SceneAssets& assets)
         static_cast<std::uint64_t>(reinterpret_cast<std::uintptr_t>(assets.player)));
     player.setComponent("anim_attack_texture_ptr",
         static_cast<std::uint64_t>(reinterpret_cast<std::uintptr_t>(assets.playerAttack)));
+    player.setComponent("anim_dodge_texture_ptr",
+        static_cast<std::uint64_t>(reinterpret_cast<std::uintptr_t>(assets.playerDodge)));
+    player.setComponent("base_frame_width", playerFrameWidth);
+    player.setComponent("base_frame_height", playerFrameHeight);
+    player.setComponent("base_scale", player.getScale());
 
     // --- per-state grids and animation delay (int delay your engine already uses) ---
     player.setComponent("anim_idle_cols",  1);
@@ -259,6 +265,10 @@ Entity* createPlayerEntity(Simulation& simulation, const SceneAssets& assets)
     player.setComponent("anim_attack_cols", 4);
     player.setComponent("anim_attack_rows", 1);
     player.setComponent("anim_attack_delay", 5);
+
+    player.setComponent("anim_dodge_cols", 9);
+    player.setComponent("anim_dodge_rows", 1);
+    player.setComponent("anim_dodge_delay", 6);
 
     // start in Idle
     player.setComponent("anim_state", 0); // 0=Idle, 1=Move, 2=Attack
@@ -280,6 +290,7 @@ Entity* populateClientScene(Simulation& simulation, SDL_Renderer* renderer)
     assets.player = loadTexture(renderer, "media/darkworld_character_cainhurst_right.png");
     assets.playerIdle = loadTexture(renderer, "media/cainhurst_idle.png");
     assets.playerAttack = loadTexture(renderer, "media/cainhurst_action.png");
+    assets.playerDodge = loadTexture(renderer, "media/dodge-spritesheet.png");
 
     populateEnvironmentEntities(simulation, assets, false);
     return createPlayerEntity(simulation, assets);
@@ -364,6 +375,11 @@ Entity* spawnClientRemotePlayer(Simulation& simulation, SDL_Renderer* renderer, 
         static_cast<std::uint64_t>(reinterpret_cast<std::uintptr_t>(remoteMoveTexture)));
     remote.setComponent("anim_attack_texture_ptr",
         static_cast<std::uint64_t>(reinterpret_cast<std::uintptr_t>(remoteAttackTexture)));
+    remote.setComponent("anim_dodge_texture_ptr",
+        static_cast<std::uint64_t>(reinterpret_cast<std::uintptr_t>(remoteMoveTexture)));
+    remote.setComponent("base_frame_width", playerFrameWidth);
+    remote.setComponent("base_frame_height", playerFrameHeight);
+    remote.setComponent("base_scale", remote.getScale());
 
     remote.setComponent("anim_idle_cols",  1);
     remote.setComponent("anim_idle_rows",  1);
@@ -376,6 +392,10 @@ Entity* spawnClientRemotePlayer(Simulation& simulation, SDL_Renderer* renderer, 
     remote.setComponent("anim_attack_cols", 4);
     remote.setComponent("anim_attack_rows", 1);
     remote.setComponent("anim_attack_delay", 5);
+
+    remote.setComponent("anim_dodge_cols", 9);
+    remote.setComponent("anim_dodge_rows", 1);
+    remote.setComponent("anim_dodge_delay", 6);
 
     remote.setComponent("anim_state", 0);
 
