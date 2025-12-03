@@ -2,6 +2,10 @@
 #include <SDL3/SDL.h>
 #include <SDL3_image/SDL_image.h>
 
+#include "../engine/render_system.h"
+#include "../engine/memory/ArkanoidBallPool.h"
+#include "../input_handler.h"
+
 namespace scene
 {
 
@@ -26,6 +30,9 @@ static constexpr float kBrickSpacingX = 6.0f;
 static constexpr float kBrickSpacingY = 6.0f;
 
 static constexpr float kBallSpeed = 250.0f;
+
+// Fixed-size pool for Arkanoid balls (uses custom allocator internally).
+static ArkanoidBallPool gBallPool(sizeof(ArkanoidBall), 32);
 
 
 // =========================================================
@@ -150,7 +157,7 @@ void addBall(Simulation& simulation, SDL_Renderer* renderer)
         /*collidable*/ true,
         ballTex,
         1, 1, 0,
-        1.0f,
+        0.5f,
         false,
         [](Entity&){}
     );
@@ -164,6 +171,19 @@ void addBall(Simulation& simulation, SDL_Renderer* renderer)
     simulation.addEntity(ball);
 }
 
+void addPooledBall() {
+    float bx = (kGameWidth - kBallSize) * 0.5f;
+    float by = kGameHeight - kPaddleOffsetFromBottom - 100.0f; // spawn safely above paddle, below bricks
+        // Also spawn a pooled ball so the custom allocator is exercised on this scene.
+        ArkanoidBall* pooled = gBallPool.spawn(bx + kBallSize * 0.5f,
+            by + kBallSize * 0.5f,
+            kBallSpeed,
+           -kBallSpeed);
+    if (!pooled)
+    {
+    SDL_Log("ArkanoidBallPool: failed to spawn initial ball (pool full?)");
+    }
+}
 
 // =========================================================
 // ADD BRICKS
@@ -220,9 +240,18 @@ void addBricks(Simulation& simulation, SDL_Renderer* renderer)
 // =========================================================
 Entity* populateClientScene(Simulation& simulation, SDL_Renderer* renderer)
 {
+    input_handler::setArkanoidBallPool(&gBallPool);
+    SDL_Log("ArkanoidBallPool: registered pool in scene_factory.cpp");
+    RenderSystem::setArkanoidBallPool(&gBallPool);
+    gBallPool.setOnLastBallLost([](){
+        SDL_Event quit{};
+        quit.type = SDL_EVENT_QUIT;
+        SDL_PushEvent(&quit);
+    });
     addBoundaries(simulation, renderer);
     addBricks(simulation, renderer);
-    addBall(simulation, renderer);
+    // addBall(simulation, renderer);   // visible entity-driven ball
+    addPooledBall();                 // pooled ball (allocator demo + quit-on-last-ball)
     return addPaddle(simulation, renderer);
 }
 

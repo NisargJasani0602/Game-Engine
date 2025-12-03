@@ -4,6 +4,8 @@
 #include <SDL3_image/SDL_image.h>
 #include <cmath>
 
+#include "memory/ArkanoidBallPool.h"
+
 namespace
 {
 constexpr SDL_Color kBackgroundColor{55, 43, 77, 255};
@@ -17,12 +19,36 @@ constexpr const char* kBackgroundLayer1Path = "media/bg/bg_layer1.png";
 constexpr const char* kBackgroundLayer2Path = "media/bg/bg_layer2.png";
 constexpr const char* kBackgroundLayer3Path = "media/bg/bg_layer3.png";
 constexpr const char* kBackgroundLayer4Path = "media/bg/bg_layer4.png";
+
+void drawArkanoidHUD(SDL_Renderer* renderer, const ArkanoidBallPool& pool)
+{
+    SDL_FRect hudBackground{10.0f, 10.0f, 200.0f, 30.0f};
+    SDL_SetRenderDrawColor(renderer, 50, 50, 50, 200);
+    SDL_RenderFillRect(renderer, &hudBackground);
+
+    const float usagePercent = pool.getUsagePercent();
+    SDL_FRect hudBar{15.0f, 15.0f, (usagePercent / 100.0f) * 190.0f, 20.0f};
+
+    if (usagePercent < 50.0f) {
+        SDL_SetRenderDrawColor(renderer, 0, 255, 0, 255);
+    } else if (usagePercent < 80.0f) {
+        SDL_SetRenderDrawColor(renderer, 255, 255, 0, 255);
+    } else {
+        SDL_SetRenderDrawColor(renderer, 255, 0, 0, 255);
+    }
+    SDL_RenderFillRect(renderer, &hudBar);
+
+    SDL_SetRenderDrawColor(renderer, 255, 255, 255, 255);
+    SDL_RenderRect(renderer, &hudBackground);
+}
 }
 
 RenderSystem::RenderSystem(SDL_Renderer* renderer)
     : renderer_(renderer)
 {
 }
+
+ArkanoidBallPool* RenderSystem::arkanoidBallPool_ = nullptr;
 
 void RenderSystem::setRenderer(SDL_Renderer* renderer)
 {
@@ -50,6 +76,11 @@ void RenderSystem::setRenderer(SDL_Renderer* renderer)
 SDL_Renderer* RenderSystem::renderer() const
 {
     return renderer_;
+}
+
+void RenderSystem::setArkanoidBallPool(ArkanoidBallPool* pool)
+{
+    arkanoidBallPool_ = pool;
 }
 
 void RenderSystem::render(const std::vector<Entity>& entities, bool paused, const Camera& camera)
@@ -94,6 +125,11 @@ void RenderSystem::render(const std::vector<Entity>& entities, bool paused, cons
 
     const float viewWidth = static_cast<float>(logicalW);
     const float viewHeight = static_cast<float>(logicalH);
+
+    if (arkanoidBallPool_)
+    {
+        arkanoidBallPool_->update(static_cast<float>(deltaSeconds), viewWidth, viewHeight, entities);
+    }
 
     bool disableParallax = false;
     for (const auto& entity : entities)
@@ -255,6 +291,12 @@ void RenderSystem::render(const std::vector<Entity>& entities, bool paused, cons
             SDL_SetRenderDrawColor(renderer_, 0, 0, 0, 255);
             SDL_RenderRect(renderer_, &dst);
         }
+    }
+
+    if (arkanoidBallPool_)
+    {
+        arkanoidBallPool_->render(renderer_);
+        drawArkanoidHUD(renderer_, *arkanoidBallPool_);
     }
 
     if (paused)

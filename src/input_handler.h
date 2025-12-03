@@ -17,6 +17,9 @@ namespace events
 class EventManager;
 }
 
+// Forward declaration for optional Arkanoid pooling hook.
+class ArkanoidBallPool;
+
 namespace input_handler {
 
 struct KeyMap {
@@ -51,5 +54,8 @@ void setEventSystem(events::EventManager* manager,
 
 float getMoveSpeed();
 float getJumpImpulse();
+
+// Optional: allow Arkanoid scenes to hook a ball pool for spawning on keypress.
+void setArkanoidBallPool(ArkanoidBallPool* pool);
 
 }

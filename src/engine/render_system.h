@@ -5,6 +5,8 @@
 #include "entity.h"
 #include "camera.h"
 
+class ArkanoidBallPool;
+
 class RenderSystem
 {
 public:
@@ -14,6 +16,9 @@ public:
     SDL_Renderer* renderer() const;
 
     void render(const std::vector<Entity>& entities, bool paused, const Camera& camera);
+
+    // Optional global hook so the Arkanoid scene can render its pooled balls.
+    static void setArkanoidBallPool(ArkanoidBallPool* pool);
 
 private:
     void loadBackgroundTextures();
@@ -32,4 +37,6 @@ private:
     float backgroundScroll4 = 0.0f;
     bool backgroundsLoaded = false;
     Uint64 lastRenderCounter = 0;
+
+    static ArkanoidBallPool* arkanoidBallPool_;
 };

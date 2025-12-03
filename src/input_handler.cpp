@@ -7,6 +7,7 @@
 
 #include "engine/event_manager.h"
 #include "engine/world.h"
+#include "engine/memory/ArkanoidBallPool.h"
 
 namespace input_handler {
 
@@ -22,6 +23,7 @@ static World::EntityId gControlledEntityId = World::InvalidId;
 static ReplayRecorder* gReplayRecorder = nullptr;
 static events::EventManager* gEventManager = nullptr;
 static std::function<PlayerId(World::EntityId)> gPlayerResolver;
+static ArkanoidBallPool* gArkanoidBallPool = nullptr;
 
 static float gMoveSpeed = 300.0f;   
 static float gJumpImpulse = 800.0f; 
@@ -76,6 +78,11 @@ void setEventSystem(events::EventManager* manager,
 {
     gEventManager = manager;
     gPlayerResolver = std::move(playerResolver);
+}
+
+void setArkanoidBallPool(ArkanoidBallPool* pool)
+{
+    gArkanoidBallPool = pool;
 }
 
 static void queueReplayAction(events::ReplayAction action, std::uint64_t frame = 0)
@@ -194,6 +201,28 @@ void handleInput()
         } else {
             gControlledEntity = nullptr;
             gControlledEntityId = World::InvalidId;
+        }
+    }
+
+    // Arkanoid pooled ball spawn on Q
+    if (gArkanoidBallPool && input::pressed(SDL_SCANCODE_Q))
+    {
+        float spawnX = 600.0f;
+        float spawnY = 400.0f;
+        float vx = 250.0f;
+        float vy = -250.0f;
+
+        if (gControlledEntity)
+        {
+            spawnX = gControlledEntity->getX() + (gControlledEntity->getWidth() * gControlledEntity->getScale()) * 0.5f;
+            spawnY = gControlledEntity->getY() - 20.0f;
+            vx = gControlledEntity->getVelocityX() != 0.0f ? gControlledEntity->getVelocityX() : 250.0f;
+        }
+
+        ArkanoidBall* spawned = gArkanoidBallPool->spawn(spawnX, spawnY, vx, vy);
+        if (!spawned)
+        {
+            SDL_Log("ArkanoidBallPool: spawn failed (pool full)");
         }
     }
 

@@ -27,17 +27,25 @@ add_subdirectory(vendored/SDL_image EXCLUDE_FROM_ALL)
 # simcore library
 # -----------------------------
 add_library(simcore
+  ./src/engine/engine.cpp
   ./src/engine/simulation.cpp
   ./src/engine/event_manager.cpp
   ./src/engine/command_queue.cpp
   ./src/engine/animation_system.cpp
   ./src/engine/path_system.cpp
+  ./src/engine/memory/custom_allocator.cpp
+  ./src/engine/memory/ArkanoidBallPool.cpp
+  ./src/engine/render_system.cpp
+  ./src/engine/scaling.cpp
+  ./src/input.cpp
+  ./src/input_handler.cpp
   ./src/engine/world.cpp
   ./src/engine/entity.cpp
   ./src/engine/collision.cpp
   ./src/engine/physics.cpp
   ./src/engine/replay_recorder.cpp
   ./src/engine/time/timeline.cpp
+  ./src/client/client_app.cpp
   ./src/server/server_app.cpp
   ./src/game/scene_factory.cpp
   ./src/network/server_network.cpp
@@ -70,12 +78,6 @@ target_compile_definitions(simcore PRIVATE ${ZMQ_CFLAGS_OTHER})
 # -----------------------------
 add_executable(main
   ./src/main.cpp
-  ./src/engine/engine.cpp
-  ./src/engine/scaling.cpp
-  ./src/engine/render_system.cpp
-  ./src/client/client_app.cpp
-  ./src/input.cpp
-  ./src/input_handler.cpp
 )
 
 target_link_libraries(main PRIVATE simcore)
@@ -104,12 +106,6 @@ target_link_libraries(discovery_server PRIVATE simcore)
 # -----------------------------
 add_executable(client_app
   ./src/client/main.cpp
-  ./src/client/client_app.cpp
-  ./src/engine/engine.cpp
-  ./src/engine/scaling.cpp
-  ./src/engine/render_system.cpp
-  ./src/input.cpp
-  ./src/input_handler.cpp
 )
 
 target_link_libraries(client_app PRIVATE simcore)
