@@ -32,6 +32,12 @@ add_library(simcore
   ./src/engine/command_queue.cpp
   ./src/engine/animation_system.cpp
   ./src/engine/path_system.cpp
+  ./src/engine/memory/custom_allocator.cpp
+  ./src/engine/memory/CoinPool.cpp
+  ./src/engine/render_system.cpp
+  ./src/engine/scaling.cpp
+  ./src/input.cpp
+  ./src/input_handler.cpp
   ./src/engine/world.cpp
   ./src/engine/entity.cpp
   ./src/engine/collision.cpp
@@ -71,11 +77,7 @@ target_compile_definitions(simcore PRIVATE ${ZMQ_CFLAGS_OTHER})
 add_executable(main
   ./src/main.cpp
   ./src/engine/engine.cpp
-  ./src/engine/scaling.cpp
-  ./src/engine/render_system.cpp
   ./src/client/client_app.cpp
-  ./src/input.cpp
-  ./src/input_handler.cpp
 )
 
 target_link_libraries(main PRIVATE simcore)
@@ -106,10 +108,6 @@ add_executable(client_app
   ./src/client/main.cpp
   ./src/client/client_app.cpp
   ./src/engine/engine.cpp
-  ./src/engine/scaling.cpp
-  ./src/engine/render_system.cpp
-  ./src/input.cpp
-  ./src/input_handler.cpp
 )
 
 target_link_libraries(client_app PRIVATE simcore)
