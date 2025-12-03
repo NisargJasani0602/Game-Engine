@@ -15,6 +15,8 @@
 #include <vector>
 
 #include "../engine/animation_config.h"
+#include "../engine/events.h"
+#include "../engine/memory/CoinPool.h"
 
 namespace scene
 {
@@ -72,6 +74,9 @@ static const char* MAP[] =
 
 constexpr int MAP_H = 17;
 constexpr int MAP_W = 25;
+
+// Pooled coins (uses custom allocator).
+static CoinPool gCoinPool(sizeof(Entity), 64);
 
 
 // ============================================================================
@@ -238,31 +243,16 @@ void spawnCoins(Simulation& sim, SDL_Texture* coinTex)
     const float frameH = coinDims.h;
 
     auto makeCoin = [&](float x, float y) {
-        Entity coin(
-            "Coin",
-            x, y,
-            frameW, frameH,
-            0, 0, 0, 0,
-            true,  // movable = true (floating animation)
-            false, // not controllable
-            false,
-            false,
-            true,  // collidable (for trigger detection)
-            coinTex,
-            10, 1,
-            10,     // anim delay
-            0.15f,   // scale (sheet is very large)
-            true,   // disable when picked up
-            [](Entity& self) {
-                self.isCollidable(false);
-                self.setDisabled(true);
-            }
-        );
-
-        coin.setComponent("collectible", true);
-        coin.setComponent("value", (uint32_t)1);
-
-        sim.addEntity(coin);
+        int poolId = -1;
+        Entity* pooled = gCoinPool.spawn(x, y, frameW, frameH, coinTex, poolId);
+        if (!pooled)
+        {
+            SDL_Log("CoinPool: failed to spawn coin (pool full?)");
+            return;
+        }
+        // Copy into world; release pool slot immediately.
+        sim.addEntity(*pooled);
+        gCoinPool.destroy(poolId, pooled);
     };
 
     // ----- Random placement on walkable tiles -----
@@ -503,6 +493,7 @@ void spawnFlag(Simulation& sim, SDL_Texture* flagTex)
     );
 
     flag.setComponent("goal_flag", true);
+    flag.setComponent("checkpoint", true); // ensure collision events fire
     flag.setComponent("disable_parallax_background", true);
 
     sim.addEntity(flag);
@@ -546,6 +537,24 @@ Entity* populateClientScene(Simulation& sim, SDL_Renderer* renderer)
     spawnSkullduggers(sim, skull);
     spawnGhostPatrols(sim, ghostHappy, ghostSad);
     spawnFlag(sim, flag);
+
+    // Close game when controllable entity touches the goal flag.
+    sim.eventManager().subscribe<events::CollisionEvent>(
+        [&sim](const events::CollisionEvent& evt) {
+            Entity* mover = sim.world().getEntity(evt.subjectId);
+            Entity* other = sim.world().getEntity(evt.otherId);
+            if (!mover || !other) return;
+            if (!mover->isControllable()) return;
+
+            const bool* isFlag = other->component<bool>("goal_flag");
+            if (isFlag && *isFlag)
+            {
+                SDL_Event quit{};
+                quit.type = SDL_EVENT_QUIT;
+                SDL_PushEvent(&quit);
+            }
+        },
+        events::EventPriority::High);
 
     return createPacmanPlayer(sim, idle, move, atk);
 }
