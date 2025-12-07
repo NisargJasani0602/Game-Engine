@@ -38,6 +38,7 @@ void RenderSystem::setRenderer(SDL_Renderer* renderer)
     destroyTexture(backgroundLayer2);
     destroyTexture(backgroundLayer3);
     destroyTexture(backgroundLayer4);
+    destroyTexture(crosshairTexture);
 
     renderer_ = renderer;
     backgroundsLoaded = false;
@@ -129,6 +130,14 @@ void RenderSystem::render(const std::vector<Entity>& entities, bool paused, cons
                           viewWidth, viewHeight);
     drawParalaxBackground(backgroundLayer2, playerVelocityX, backgroundScroll2, bg2Scroll, parallaxDeltaSeconds,
                           viewWidth, viewHeight);
+    if (!crosshairTexture && renderer_)
+    {
+        crosshairTexture = IMG_LoadTexture(renderer_, "media/Crosshair.png");
+        if (!crosshairTexture)
+        {
+            SDL_Log("Failed to load crosshair texture: %s", SDL_GetError());
+        }
+    }
 
     for (const auto& e : entities)
     {
@@ -247,7 +256,20 @@ void RenderSystem::render(const std::vector<Entity>& entities, bool paused, cons
         SDL_FRect fade{0.0f, 0.0f, viewWidth, viewHeight};
         SDL_RenderFillRect(renderer_, &fade);
     }
-    SDL_RenderPresent(renderer_);
+
+    if (crosshairTexture)
+    {
+        float mx = 0.0f;
+        float my = 0.0f;
+        SDL_GetMouseState(&mx, &my);
+        float texW = 0.0f;
+        float texH = 0.0f;
+        if (SDL_GetTextureSize(crosshairTexture, &texW, &texH) && texW > 0.0f && texH > 0.0f)
+        {
+            SDL_FRect dst{mx - texW * 0.5f, my - texH * 0.5f, texW, texH};
+            SDL_RenderTexture(renderer_, crosshairTexture, nullptr, &dst);
+        }
+    }
 }
 
 void RenderSystem::loadBackgroundTextures()

@@ -1,5 +1,6 @@
 #include "engine.h"
 #include "replay_recorder.h"
+#include "../game/bullet_system.h"
 
 Engine::Engine()
     : window_(nullptr)
@@ -75,6 +76,7 @@ bool Engine::init(const char *title, int width, int height)
 
     SDL_SetWindowResizable(window_, true);
     renderSystem_.setRenderer(renderer_);
+    bullet::init(renderer_);
     scaler_.init(window_, renderer_, width, height, simulation_.world().entities());
     input_handler::setScalingController(&scaler_, renderer_, &simulation_.world().entities());
     input_handler::setEventSystem(&simulation_.eventManager(),
@@ -195,7 +197,24 @@ void Engine::run()
                     queueReplayAction(events::ReplayAction::PlayRecording, static_cast<std::uint64_t>(frame));
                 }
             }
+            else if (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN && event.button.button == SDL_BUTTON_LEFT)
+            {
+                if (localPlayer_)
+                {
+                    float mx = 0.0f;
+                    float my = 0.0f;
+                    SDL_GetMouseState(&mx, &my);
+                    const float worldX = mx + static_cast<float>(camera.positionX);
+                    const float worldY = my + static_cast<float>(camera.positionY);
+                    bullet::spawnTowardPoint(*localPlayer_, worldX, worldY);
+                }
+            }
             input_handler::handleEvent(event);
+        }
+
+        if (input::pressed(SDL_SCANCODE_SPACE))
+        {
+            // keep existing input handling alive; handled via input_handler
         }
 
         input::detect();
@@ -228,6 +247,10 @@ void Engine::run()
                 didStep = true;
 
                 simulation_.update(fixedStep, frame, input_handler::isPaused());
+                if (!input_handler::isPaused())
+                {
+                    bullet::update(static_cast<float>(fixedStep));
+                }
             }
         }
         else
@@ -383,6 +406,8 @@ void Engine::run()
         }
 
         renderSystem_.render(entities, input_handler::isPaused(), camera);
+        bullet::render(renderer_, static_cast<float>(camera.positionX), static_cast<float>(camera.positionY));
+        SDL_RenderPresent(renderer_);
 
         if (!didStep)
         {
@@ -403,6 +428,7 @@ void Engine::cleanup()
             SDL_DestroyTexture(tex);
         }
     }
+    bullet::shutdown();
 
     if (renderer_)
     {

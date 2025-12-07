@@ -23,6 +23,7 @@ private:
     double advanceRenderTimer();
 
     SDL_Renderer* renderer_ = nullptr;
+    SDL_Texture* crosshairTexture = nullptr;
     SDL_Texture* backgroundLayer1 = nullptr;
     SDL_Texture* backgroundLayer2 = nullptr;
     SDL_Texture* backgroundLayer3 = nullptr;

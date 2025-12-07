@@ -29,6 +29,10 @@ add_library(simcore
   ./src/network/client_network.cpp
   ./src/network/peer_network.cpp
   ./src/engine/camera.cpp
+  ./src/engine/memory/custom_allocator.cpp
+  ./src/engine/memory/BulletPool.cpp
+  ./src/game/Bullet.cpp
+  ./src/game/bullet_system.cpp
 )
 
 target_link_libraries(simcore PRIVATE SDL3_image::SDL3_image SDL3::SDL3)

@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <utility>
 #include "animation_config.h"
+#include "../game/bullet_system.h"
 
 namespace
 {
