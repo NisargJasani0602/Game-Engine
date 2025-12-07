@@ -157,8 +157,16 @@ inline bool wouldCollideWithAny(const CollisionSystem& system,
         }
 
         const bool otherCollidable = other.isCollidable();
+        bool skipResolution = false;
+        if (moving && moving->isControllable())
+        {
+            if (const bool* nonBlocking = other.component<bool>("nonblocking"))
+            {
+                skipResolution = *nonBlocking;
+            }
+        }
 
-        if (!movingCollidable || !otherCollidable) {
+        if (!movingCollidable || !otherCollidable || skipResolution) {
             continue;
         }
 

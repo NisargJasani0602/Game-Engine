@@ -4,6 +4,7 @@
 #include <unordered_map>
 #include <algorithm>
 #include <utility>
+#include <string>
 
 #include "engine/event_manager.h"
 #include "engine/world.h"
@@ -25,6 +26,21 @@ static std::function<PlayerId(World::EntityId)> gPlayerResolver;
 
 static float gMoveSpeed = 300.0f;   
 static float gJumpImpulse = 800.0f; 
+static constexpr Uint32 kChordWindowMs = 200;
+
+struct ChordKeyState
+{
+    Uint64 pressTime = 0;
+    bool consumed = false;
+};
+
+struct ChordBinding
+{
+    std::vector<SDL_Scancode> keys;
+    std::string name;
+};
+
+static std::unordered_map<SDL_Scancode, ChordKeyState> gChordKeyStates;
 
 void setControlledEntity(Entity* e, World* world) {
     gWorld = world;
@@ -106,6 +122,108 @@ static Entity* resolveEntity(World::EntityId id) {
     return gWorld->getEntity(id);
 }
 
+static void chordBeginFrame()
+{
+    for (auto& kv : gChordKeyStates)
+    {
+        kv.second.consumed = false;
+        if (!input::down(kv.first))
+        {
+            kv.second.pressTime = 0;
+        }
+    }
+}
+
+static void ensureTracked(const std::vector<ChordBinding>& bindings)
+{
+    for (const auto& binding : bindings)
+    {
+        for (SDL_Scancode sc : binding.keys)
+        {
+            gChordKeyStates.emplace(sc, ChordKeyState{});
+        }
+    }
+}
+
+static void emitChordEvent(const std::string& name, World::EntityId entityId)
+{
+    if (!gEventManager || !gWorld || entityId == World::InvalidId)
+    {
+        return;
+    }
+    events::InputChordEvent evt;
+    evt.chordName = name;
+    evt.entityId = entityId;
+    evt.playerId = gPlayerResolver ? gPlayerResolver(entityId) : PlayerId{};
+    evt.frame = static_cast<std::uint64_t>(SDL_GetTicks());
+    evt.replicated = false;
+    gEventManager->queue(std::move(evt), events::EventPriority::Normal);
+    SDL_Log("Input chord fired: %s (entity %u)", name.c_str(), static_cast<unsigned>(entityId));
+}
+
+static void processChordBindings(const std::vector<ChordBinding>& bindings,
+                                 World::EntityId entityId)
+{
+    ensureTracked(bindings);
+
+    for (const auto& binding : bindings)
+    {
+        bool chordTriggeredThisFrame = false;
+        bool allKeysPending = true;
+        Uint64 oldestPress = SDL_GetTicks();
+        Uint64 newestPress = 0;
+
+        for (SDL_Scancode key : binding.keys)
+        {
+            auto it = gChordKeyStates.find(key);
+            if (it == gChordKeyStates.end())
+            {
+                allKeysPending = false;
+                break;
+            }
+
+            ChordKeyState& state = it->second;
+            if (input::pressed(key))
+            {
+                state.pressTime = SDL_GetTicks();
+                chordTriggeredThisFrame = true;
+            }
+
+            if (state.pressTime == 0)
+            {
+                allKeysPending = false;
+                break;
+            }
+
+            oldestPress = std::min(oldestPress, state.pressTime);
+            newestPress = std::max(newestPress, state.pressTime);
+        }
+
+        if (chordTriggeredThisFrame && allKeysPending && (newestPress - oldestPress <= kChordWindowMs))
+        {
+            bool alreadyConsumed = false;
+            for (SDL_Scancode key : binding.keys)
+            {
+                if (gChordKeyStates[key].consumed)
+                {
+                    alreadyConsumed = true;
+                    break;
+                }
+            }
+
+            if (!alreadyConsumed)
+            {
+                emitChordEvent(binding.name, entityId);
+                for (SDL_Scancode key : binding.keys)
+                {
+                    gChordKeyStates[key].consumed = true;
+                    gChordKeyStates[key].pressTime = 0;
+                }
+            }
+        }
+    }
+}
+
 static void applyMovement(Entity* ent, const input_handler::KeyMap& km)
 {
     if (!ent) return;
@@ -127,6 +245,14 @@ static void applyMovement(Entity* ent, const input_handler::KeyMap& km)
     {
         return;
     }
+
+    const std::vector<ChordBinding> chordBindings = {
+        { { SDL_SCANCODE_LSHIFT, km.left }, "DashLeft" },
+        { { SDL_SCANCODE_LSHIFT, km.right }, "DashRight" },
+        { { SDL_SCANCODE_W, SDL_SCANCODE_SPACE }, "TurboFire" },
+        { { SDL_SCANCODE_W, SDL_SCANCODE_A, SDL_SCANCODE_D }, "SuperDash" }
+    };
+    processChordBindings(chordBindings, entityId);
 
     events::InputEvent evt;
     evt.entityId = entityId;
@@ -186,6 +312,8 @@ void handleInput()
             SDL_Log("Timeline scale: %.2fx", static_cast<double>(gTimeline->timeScale()));
         }
     }
+
+    chordBeginFrame();
 
     if (gControlledEntityId != World::InvalidId) {
         if (Entity* resolved = resolveEntity(gControlledEntityId)) {

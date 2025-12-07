@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <memory>
+#include <string>
 #include "entity.h"
 #include "net_types.h"
 #include "world.h"
@@ -16,6 +17,7 @@ enum class EventType : std::uint8_t
     Spawn = 2,
     Input = 3,
     Replay = 4,
+    InputChord = 5,
 };
 
 enum class EventPriority : std::uint8_t
@@ -120,6 +122,15 @@ struct InputEvent : public Event<InputEvent, EventType::Input>
     World::EntityId entityId = World::InvalidId;
     PlayerId playerId{};
     Entity::InputCommand command;
+    std::uint64_t frame = 0;
+    bool replicated = false;
+};
+
+struct InputChordEvent : public Event<InputChordEvent, EventType::InputChord>
+{
+    std::string chordName;
+    World::EntityId entityId = World::InvalidId;
+    PlayerId playerId{};
     std::uint64_t frame = 0;
     bool replicated = false;
 };

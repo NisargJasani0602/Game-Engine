@@ -8,6 +8,13 @@ namespace
 {
 constexpr float kCommandMoveSpeed = 300.0f;
 constexpr float kCommandJumpImpulse = 800.0f;
+constexpr float kCommandDashSpeed = 950.0f;
+constexpr float kDashDurationSeconds = 0.18f;
+constexpr const char* kDashTimerKey = "dash_timer";
+constexpr const char* kDashDirectionKey = "dash_direction";
+constexpr const char* kDodgeAnimFramesKey = "dodge_anim_frames";
+constexpr const char* kBaseScaleKey = "base_scale";
+constexpr const char* kBaseFrameHeightKey = "base_frame_height";
 
 std::uint8_t encodeInputBits(const Entity::InputCommand& cmd)
 {
@@ -110,6 +117,79 @@ Simulation::Simulation()
             handleInputEvent(evt);
         },
         events::EventPriority::Low);
+
+    eventManager_.subscribe<events::InputChordEvent>(
+        [this](const events::InputChordEvent& evt) {
+            if (mode_ == Mode::Authority)
+            {
+                return;
+            }
+
+            Entity* entity = nullptr;
+            if (evt.entityId != World::InvalidId)
+            {
+                entity = world_.getEntity(evt.entityId);
+            }
+            if (!entity && evt.playerId.value != 0)
+            {
+                entity = entityForPlayer(evt.playerId);
+            }
+            if (!entity)
+            {
+                return;
+            }
+
+            float dir = 0.0f;
+            if (evt.chordName == "DashLeft")
+            {
+                dir = -1.0f;
+            }
+            else if (evt.chordName == "DashRight")
+            {
+                dir = 1.0f;
+            }
+            else if (evt.chordName == "TurboFire")
+            {
+                int cols = 9;
+                int delay = 6;
+                if (const int* c = entity->component<int>("anim_dodge_cols"))
+                {
+                    cols = *c;
+                }
+                if (const int* d = entity->component<int>("anim_dodge_delay"))
+                {
+                    delay = *d;
+                }
+                const int totalFrames = std::max(1, cols * delay);
+                entity->setComponent(kDodgeAnimFramesKey, totalFrames);
+                entity->setComponent("anim_state", 2);
+                applyAnimationConfig(*entity, "anim_dodge");
+                if (const float* baseHeight = entity->component<float>(kBaseFrameHeightKey))
+                {
+                    const float currHeight = entity->getHeight();
+                    float baseScale = 1.0f;
+                    if (const float* bs = entity->component<float>(kBaseScaleKey))
+                    {
+                        baseScale = *bs;
+                    }
+                    if (currHeight > 0.0f)
+                    {
+                        const float targetHeight = (*baseHeight) * baseScale;
+                        const float scaled = targetHeight / currHeight;
+                        entity->setScale(scaled);
+                    }
+                }
+                return;
+            }
+            else
+            {
+                return;
+            }
+
+            entity->setComponent(kDashTimerKey, kDashDurationSeconds);
+            entity->setComponent(kDashDirectionKey, dir);
+        },
+        events::EventPriority::Low);
 }
 
 World& Simulation::world()
@@ -195,16 +275,7 @@ PlayerId Simulation::registerPlayer(Entity* entity, PlayerId preferred)
 
     if (Entity* resolved = world_.getEntity(entityId))
     {
-        events::SpawnEvent spawn;
-        spawn.entityId = entityId;
-        spawn.owner = assigned;
-        spawn.x = resolved->getX();
-        spawn.y = resolved->getY();
-        const auto priority = (mode_ == Mode::Authority)
-                                  ? events::EventPriority::High
-                                  : events::EventPriority::Low;
-        eventManager_.queue(std::move(spawn), priority);
-
+        queueSpawnEvent(*resolved);
     }
 
     return assigned;
@@ -368,6 +439,25 @@ bool Simulation::applyLocalSnapshots() const
     return applyLocalSnapshots_;
 }
 
+void Simulation::queueSpawnEvent(const Entity& entity)
+{
+    const World::EntityId entityId = world_.idForEntity(&entity);
+    if (entityId == World::InvalidId)
+    {
+        return;
+    }
+
+    events::SpawnEvent spawn;
+    spawn.entityId = entityId;
+    spawn.owner = playerForEntity(entityId);
+    spawn.x = entity.getX();
+    spawn.y = entity.getY();
+    const auto priority = (mode_ == Mode::Authority)
+                              ? events::EventPriority::High
+                              : events::EventPriority::Low;
+    eventManager_.queue(std::move(spawn), priority);
+}
+
 void Simulation::update(double fixedStepSeconds, std::uint64_t frame, bool paused)
 {
     if (mode_ == Mode::Authority)
@@ -399,6 +489,7 @@ void Simulation::update(double fixedStepSeconds, std::uint64_t frame, bool pause
             e.setVelocityX(0);
             e.setVelocityY(0);
             e.setReset(false);
+            queueSpawnEvent(e);
         }
     }
 
@@ -413,6 +504,30 @@ void Simulation::update(double fixedStepSeconds, std::uint64_t frame, bool pause
     }
 
     const float fixedStep = static_cast<float>(fixedStepSeconds);
+
+    for (auto& e : world_.entities())
+    {
+        if (float* dashTimer = e.component<float>(kDashTimerKey))
+        {
+            *dashTimer = std::max(0.0f, *dashTimer - fixedStep);
+            if (*dashTimer <= 0.0f)
+            {
+                e.removeComponent(kDashTimerKey);
+                e.removeComponent(kDashDirectionKey);
+            }
+        }
+        if (int* dodgeFrames = e.component<int>(kDodgeAnimFramesKey))
+        {
+            if (*dodgeFrames > 0)
+            {
+                --(*dodgeFrames);
+            }
+            if (*dodgeFrames <= 0)
+            {
+                e.removeComponent(kDodgeAnimFramesKey);
+            }
+        }
+    }
 
     for (auto& e : world_.entities())
     {
@@ -515,7 +630,25 @@ bool Simulation::handleInputEvent(const events::InputEvent& evt)
         {
             vx = kCommandMoveSpeed;
         }
-        entity->setVelocityX(vx);
+        bool dashActive = false;
+        float dashDir = 0.0f;
+        if (const float* dashTimer = entity->component<float>(kDashTimerKey))
+        {
+            dashActive = *dashTimer > 0.0f;
+            if (const float* dir = entity->component<float>(kDashDirectionKey))
+            {
+                dashDir = *dir;
+            }
+        }
+
+        if (dashActive && dashDir != 0.0f)
+        {
+            entity->setVelocityX(kCommandDashSpeed * dashDir);
+        }
+        else
+        {
+            entity->setVelocityX(vx);
+        }
 
         if (!entity->getisAffectedByGravity())
         {
@@ -539,7 +672,19 @@ bool Simulation::handleInputEvent(const events::InputEvent& evt)
 
     const bool wantsMovement = evt.command.moveLeft || evt.command.moveRight ||
                                evt.command.moveUp || evt.command.moveDown;
-    int desiredAnim = wantsMovement ? 1 : 0;
+
+    const int* dodgeFrameComp = entity->component<int>(kDodgeAnimFramesKey);
+    const bool dodgeActive = dodgeFrameComp && *dodgeFrameComp > 0;
+
+    int desiredAnim = 0;
+    if (dodgeActive)
+    {
+        desiredAnim = 2;
+    }
+    else
+    {
+        desiredAnim = wantsMovement ? 1 : 0;
+    }
     int currentAnim = 0;
     if (int* comp = entity->component<int>("anim_state"))
     {
@@ -548,8 +693,18 @@ bool Simulation::handleInputEvent(const events::InputEvent& evt)
     if (desiredAnim != currentAnim)
     {
         entity->setComponent("anim_state", desiredAnim);
+        if (desiredAnim != 2)
+        {
+            if (const float* bs = entity->component<float>(kBaseScaleKey))
+            {
+                entity->setScale(*bs);
+            }
+        }
         switch (desiredAnim)
         {
+        case 2:
+            applyAnimationConfig(*entity, "anim_dodge");
+            break;
         case 1:
             applyAnimationConfig(*entity, "anim_move");
             break;
@@ -645,6 +800,17 @@ void Simulation::applySnapshot(const SimulationSnapshot& snapshot, bool includeP
         {
             entity->setDisabled(true);
             entity->isCollidable(false);
+        }
+        else
+        {
+            if (entity->isDisabled())
+            {
+                entity->setDisabled(false);
+                if (entity->component<bool>("collectible"))
+                {
+                    entity->isCollidable(true);
+                }
+            }
         }
         entity->setScale(envState.scale);
     }

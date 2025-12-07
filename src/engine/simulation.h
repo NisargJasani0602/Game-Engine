@@ -77,4 +77,5 @@ private:
 
     void applyCommand(const PlayerCommand& command);
     bool handleInputEvent(const events::InputEvent& evt);
+    void queueSpawnEvent(const Entity& entity);
 };
